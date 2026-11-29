@@ -1,0 +1,5 @@
+---
+docker_userns_remap: "default"
+docker_stacks_dir: "/opt/stacks"
+dockge_port: "{{ ports.vps_admin_dockge }}"
+dockge_image: "louislam/dockge:1"

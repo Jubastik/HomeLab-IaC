@@ -1,0 +1,18 @@
+all:
+  children:
+    vps_nodes:
+      hosts:
+        vps:
+          ansible_host: "{{ (vps_bootstrap_mode | default(false) | bool) | ternary(vps_public_ip, vpn.vps_ip) }}"
+          ansible_user: artem
+          ansible_become: true
+
+    proxmox_nodes:
+      hosts:
+        pve1:
+          ansible_host: "{{ pve_bootstrap_host | default(pve_nodes.pve1.awg_ip) }}"
+          ansible_user: root
+        # Пример добавления второго узла:
+        # pve2:
+        #   ansible_host: "{{ pve_bootstrap_host | default(pve_nodes.pve2.awg_ip) }}"
+        #   ansible_user: root

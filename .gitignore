@@ -1,0 +1,20 @@
+# Local artifacts & plaintext secrets
+laptop_awg0.conf
+*.decrypted.*
+.env
+*.retry
+.DS_Store
+__pycache__/
+
+# OpenTofu state & cache
+tofu/.terraform/
+tofu/.tofu/
+tofu/*.tfstate
+tofu/*.tfstate.*
+tofu/.terraform.lock.hcl
+tofu/terraform.tfvars
+tofu/crash.log
+
+# Generated keys
+*.agekey
+age-key.txt

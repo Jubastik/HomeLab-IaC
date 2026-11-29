@@ -1,0 +1,73 @@
+---
+# Единая конфигурация сети, VPN, портов и узлов.
+
+vps_public_ip: "91.224.86.12"
+base_domain: "gortem.ru"
+internal_domain: "int.{{ base_domain }}"
+
+vpn:
+  interface: "awg0"
+  subnet: "10.10.8.0/24"
+  port: 41284
+  mtu: 1280
+  vps_ip: "10.10.8.1"
+  laptop_ip: "10.10.8.3"
+  laptop_dns:
+    - "1.1.1.1"
+    - "9.9.9.9"
+  persistent_keepalive: 25
+  # Опционально: зафиксировать теги или ветки для сборки amneziawg-go и amneziawg-tools на Proxmox
+  awg_go_ref: ""
+  awg_tools_ref: ""
+  obfuscation:
+    jc: 4
+    jmin: 50
+    jmax: 150
+    s1: 24
+    s2: 38
+    s3: 18
+    s4: 28
+    h1: "100001-199999"
+    h2: "200001-299999"
+    h3: "300001-399999"
+    h4: "400001-499999"
+    i1: "<b 0xc0000001><r 64>"
+
+homelab:
+  aggregate_subnet: "10.173.0.0/16"
+
+# Узлы Proxmox
+pve_nodes:
+  pve1:
+    awg_ip: "10.10.8.2"
+    cluster_ip: "10.173.254.1"
+    cluster_cidr: "10.173.254.1/30"
+    sdn_zone: "homelab"
+    sdn_vnet: "vnet0"
+    sdn_subnet: "10.173.1.0/24"
+    sdn_gateway: "10.173.1.1"
+    sdn_dhcp_start: "10.173.1.200"
+    sdn_dhcp_end: "10.173.1.250"
+    # Оставить пустым для автоопределения физического интерфейса текущего vmbr0
+    wan_iface: ""
+
+workloads:
+  docker_vm_ip: "10.173.1.10"
+
+ports:
+  vps_public_tcp:
+    - 80
+    - 443
+    - 33553
+  vps_admin_dockge: 5001
+  vps_admin_zoraxy: 5002
+  vps_admin_kuma: 5003
+  vps_itmo_ical: 35601
+  # Порты подсети ВМ, доступные для Zoraxy
+  vps_allowed_backends:
+    - 80
+    - 443
+    - 3000
+    - 8080
+    - 8096
+    - 9000

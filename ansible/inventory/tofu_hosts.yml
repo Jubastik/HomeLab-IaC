@@ -1,0 +1,9 @@
+# Этот файл автоматически перезаписывается командой `tofu apply`
+all:
+  children:
+    docker_hosts:
+      hosts: {}
+    k3s_nodes:
+      hosts: {}
+    sandbox_vms:
+      hosts: {}
