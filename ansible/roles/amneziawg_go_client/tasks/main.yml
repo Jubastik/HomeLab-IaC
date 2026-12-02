@@ -1,0 +1,141 @@
+---
+- name: Проверить наличие ключей AmneziaWG для {{ inventory_hostname }}
+  ansible.builtin.assert:
+    that:
+      - awg_keys is defined
+      - awg_keys[inventory_hostname].private_key is not search('REPLACE_WITH')
+      - awg_keys.vps.public_key is not search('REPLACE_WITH')
+      - vps_public_ip is not search('REPLACE_WITH')
+    fail_msg: "Заполни vps_public_ip в network.yml и ключи {{ inventory_hostname }} в secrets.sops.yml"
+
+- name: Установить зависимости для сборки amneziawg-go и amneziawg-tools без DKMS
+  ansible.builtin.apt:
+    name:
+      - golang-go
+      - git
+      - make
+      - build-essential
+      - pkg-config
+      - iproute2
+    state: present
+    update_cache: true
+
+- name: Проверить наличие исполняемых файлов amneziawg-go и awg
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /usr/local/bin/amneziawg-go
+    - /usr/bin/awg
+  register: awg_bins
+
+- name: Собрать и установить amneziawg-go из исходного кода
+  ansible.builtin.shell: |
+    rm -rf /tmp/amneziawg-go
+    {% if vpn.awg_go_ref | default('') | length > 0 %}
+    git clone --depth 1 --branch "{{ vpn.awg_go_ref }}" https://github.com/amnezia-vpn/amneziawg-go.git /tmp/amneziawg-go
+    {% else %}
+    git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-go.git /tmp/amneziawg-go
+    {% endif %}
+    cd /tmp/amneziawg-go
+    make
+    install -m 0755 amneziawg-go /usr/local/bin/amneziawg-go
+    rm -rf /tmp/amneziawg-go
+  args:
+    executable: /bin/bash
+  when: not awg_bins.results[0].stat.exists
+
+- name: Собрать и установить amneziawg-tools - awg и awg-quick
+  ansible.builtin.shell: |
+    rm -rf /tmp/amneziawg-tools
+    {% if vpn.awg_tools_ref | default('') | length > 0 %}
+    git clone --depth 1 --branch "{{ vpn.awg_tools_ref }}" https://github.com/amnezia-vpn/amneziawg-tools.git /tmp/amneziawg-tools
+    {% else %}
+    git clone --depth 1 https://github.com/amnezia-vpn/amneziawg-tools.git /tmp/amneziawg-tools
+    {% endif %}
+    cd /tmp/amneziawg-tools/src
+    make
+    make install
+    rm -rf /tmp/amneziawg-tools
+  args:
+    executable: /bin/bash
+  when: not awg_bins.results[1].stat.exists
+
+- name: Включить ip_forward в sysctl
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: "1"
+    sysctl_file: /etc/sysctl.d/99-homelab-router.conf
+    state: present
+    reload: true
+
+- name: Создать каталог конфигурации AmneziaWG
+  ansible.builtin.file:
+    path: /etc/amnezia/amneziawg
+    state: directory
+    mode: "0700"
+
+- name: Развернуть конфигурацию {{ vpn.interface }}.conf для userspace amneziawg-go
+  ansible.builtin.template:
+    src: awg0.conf.j2
+    dest: "/etc/amnezia/amneziawg/{{ vpn.interface }}.conf"
+    mode: "0600"
+  notify: Перезапустить awg-quick
+
+- name: Создать systemd drop-in для awg-quick@{{ vpn.interface }}
+  ansible.builtin.file:
+    path: "/etc/systemd/system/awg-quick@{{ vpn.interface }}.service.d"
+    state: directory
+    mode: "0755"
+
+- name: Настроить принудительный userspace amneziawg-go и Restart=on-failure
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/awg-quick@{{ vpn.interface }}.service.d/override.conf"
+    mode: "0644"
+    content: |
+      [Unit]
+      After=network-online.target
+      Wants=network-online.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      Environment=WG_QUICK_USERSPACE_IMPLEMENTATION=amneziawg-go
+      Restart=on-failure
+      RestartSec=5
+  notify: Перезапустить awg-quick
+
+- name: Создать watchdog-сервис для отслеживания процесса amneziawg-go
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/awg-watchdog@.service"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Watchdog for AmneziaWG userspace interface %i
+
+      [Service]
+      Type=oneshot
+      ExecStart=/bin/bash -c 'ip link show %i >/dev/null 2>&1 && pgrep -x amneziawg-go >/dev/null 2>&1 || systemctl restart awg-quick@%i'
+
+- name: Создать watchdog-таймер проверки amneziawg-go каждые 60 секунд
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/awg-watchdog@.timer"
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Periodic check for AmneziaWG interface %i
+
+      [Timer]
+      OnBootSec=60
+      OnUnitActiveSec=60
+
+      [Install]
+      WantedBy=timers.target
+
+- name: Включить и запустить awg-quick@{{ vpn.interface }} и watchdog-таймер
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  loop:
+    - "awg-quick@{{ vpn.interface }}"
+    - "awg-watchdog@{{ vpn.interface }}.timer"

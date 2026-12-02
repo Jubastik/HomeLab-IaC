@@ -1,0 +1,22 @@
+---
+- name: Проверить наличие активного SDN-интерфейса {{ pve_node_cfg.sdn_vnet }}
+  ansible.builtin.command: "ip link show {{ pve_node_cfg.sdn_vnet }}"
+  register: vnet_link_check
+  changed_when: false
+  failed_when: false
+
+- name: Применить конфигурацию сети через ifreload -a и SDN поверх awg0
+  ansible.builtin.shell: |
+    ifreload -a
+    pvesh set /cluster/sdn
+  args:
+    executable: /bin/bash
+  async: 45
+  poll: 0
+  when: (pve_needs_net_reload | default(true) | bool) or (vnet_link_check.rc != 0)
+
+- name: Дождаться восстановления SSH-соединения после переключения vmbr0 на DHCP
+  ansible.builtin.wait_for_connection:
+    delay: 3
+    timeout: 60
+  when: (pve_needs_net_reload | default(true) | bool) or (vnet_link_check.rc != 0)

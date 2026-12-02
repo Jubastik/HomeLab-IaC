@@ -1,0 +1,25 @@
+---
+- name: Проверить наличие enterprise-файлов репозиториев
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /etc/apt/sources.list.d/pve-enterprise.sources
+    - /etc/apt/sources.list.d/ceph.sources
+  register: enterprise_sources
+
+- name: Отключить enterprise-репозитории Proxmox и Ceph переименованием в .disabled
+  ansible.builtin.command: "mv {{ item.item }} {{ item.item }}.disabled"
+  loop: "{{ enterprise_sources.results }}"
+  when: item.stat.exists
+  changed_when: true
+
+- name: Настроить репозиторий pve-no-subscription для Debian 13 Trixie
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/pve-no-subscription.sources
+    mode: "0644"
+    content: |
+      Types: deb
+      URIs: http://download.proxmox.com/debian/pve
+      Suites: trixie
+      Components: pve-no-subscription
+      Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg

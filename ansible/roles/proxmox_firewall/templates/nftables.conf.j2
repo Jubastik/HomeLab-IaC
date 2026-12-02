@@ -1,0 +1,75 @@
+#!/usr/sbin/nft -f
+
+# Не используем flush ruleset, чтобы не затереть правила SDN
+table inet pve_vpn_filter
+delete table inet pve_vpn_filter
+
+table ip pve_portable_nat
+delete table ip pve_portable_nat
+
+table inet pve_vpn_filter {
+    set vps_allowed_backends {
+        type inet_service
+        elements = { {{ ports.vps_allowed_backends | join(', ') }} }
+    }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iifname "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+
+        icmp type { echo-request, destination-unreachable, time-exceeded } accept
+        icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept
+
+        # Входящий трафик на физический мост vmbr0 открывается только при явном флаге pve_allow_lan_admin
+{% if pve_allow_lan_admin | default(false) | bool %}
+        iifname "vmbr0" tcp dport { 22, 8006 } accept
+{% endif %}
+
+        # Доступ администратора к SSH и Proxmox UI/API с ноутбука по VPN; VPS сюда не попадает из-за policy drop
+        iifname "{{ vpn.interface }}" ip saddr {{ vpn.laptop_ip }} tcp dport { 22, 8006 } accept
+
+        # Доступ ВМ только к локальным DNS и DHCP службы SDN
+        iifname "{{ pve_node_cfg.sdn_vnet }}" udp dport { 53, 67 } accept
+        iifname "{{ pve_node_cfg.sdn_vnet }}" tcp dport 53 accept
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+
+        # TCP MSS Clamping для туннельного трафика
+        iifname "{{ vpn.interface }}" tcp flags syn tcp option maxseg size set rt mtu
+        oifname "{{ vpn.interface }}" tcp flags syn tcp option maxseg size set rt mtu
+
+        # VPN -> ВМ на vnet0
+        iifname "{{ vpn.interface }}" oifname "{{ pve_node_cfg.sdn_vnet }}" ip saddr {{ vpn.laptop_ip }} ip daddr {{ pve_node_cfg.sdn_subnet }} accept
+        iifname "{{ vpn.interface }}" oifname "{{ pve_node_cfg.sdn_vnet }}" ip saddr {{ vpn.vps_ip }} ip daddr {{ pve_node_cfg.sdn_subnet }} tcp dport @vps_allowed_backends accept
+        iifname "{{ vpn.interface }}" oifname "{{ pve_node_cfg.sdn_vnet }}" ip saddr {{ homelab.aggregate_subnet }} ip daddr {{ pve_node_cfg.sdn_subnet }} accept
+
+        # ВМ -> Интернет через локальный роутер
+        iifname "{{ pve_node_cfg.sdn_vnet }}" oifname "vmbr0" ip saddr {{ pve_node_cfg.sdn_subnet }} accept
+
+        # Основная Docker-ВМ -> Dockge Agent на VPS, порт 5001
+        iifname "{{ pve_node_cfg.sdn_vnet }}" oifname "{{ vpn.interface }}" ip saddr {{ workloads.docker_vm_ip }} ip daddr {{ vpn.vps_ip }} tcp dport {{ ports.vps_admin_dockge }} accept
+
+        # ВМ -> веб-прокси Zoraxy на VPS, ноутбук и другие узлы pveN
+        iifname "{{ pve_node_cfg.sdn_vnet }}" oifname "{{ vpn.interface }}" ip saddr {{ pve_node_cfg.sdn_subnet }} ip daddr {{ vpn.vps_ip }} tcp dport { 80, 443 } accept
+        iifname "{{ pve_node_cfg.sdn_vnet }}" oifname "{{ vpn.interface }}" ip saddr {{ pve_node_cfg.sdn_subnet }} ip daddr { {{ vpn.laptop_ip }}, {{ homelab.aggregate_subnet }} } accept
+
+        # Внутриузловой обмен на мосту vnet0
+        iifname "{{ pve_node_cfg.sdn_vnet }}" oifname "{{ pve_node_cfg.sdn_vnet }}" accept
+    }
+}
+
+# Динамический MASQUERADE на vmbr0 при смене DHCP-адреса без NAT для awg0
+table ip pve_portable_nat {
+    chain postrouting {
+        type nat hook postrouting priority srcnat - 10; policy accept;
+        oifname "vmbr0" ip saddr {{ pve_node_cfg.sdn_subnet }} masquerade
+    }
+}

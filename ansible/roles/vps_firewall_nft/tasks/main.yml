@@ -29,6 +29,28 @@
 - name: Применить правила nftables немедленно
   ansible.builtin.meta: flush_handlers
 
+- name: Создать каталог systemd drop-in для Docker DOCKER-USER
+  ansible.builtin.file:
+    path: /etc/systemd/system/docker.service.d
+    state: directory
+    mode: "0755"
+
+- name: Разрешить транзит {{ vpn.interface }} -> {{ vpn.interface }} в DOCKER-USER при старте Docker
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker.service.d/awg0-forward.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStartPost=/bin/sh -c 'iptables -C DOCKER-USER -i {{ vpn.interface }} -o {{ vpn.interface }} -j ACCEPT 2>/dev/null || iptables -I DOCKER-USER 1 -i {{ vpn.interface }} -o {{ vpn.interface }} -j ACCEPT'
+
+- name: Добавить правило транзита {{ vpn.interface }} -> {{ vpn.interface }} в текущий DOCKER-USER
+  ansible.builtin.shell: |
+    iptables -C DOCKER-USER -i {{ vpn.interface }} -o {{ vpn.interface }} -j ACCEPT 2>/dev/null || \
+    iptables -I DOCKER-USER 1 -i {{ vpn.interface }} -o {{ vpn.interface }} -j ACCEPT
+  args:
+    executable: /bin/bash
+  changed_when: false
+
 - name: Включить и запустить сервис nftables
   ansible.builtin.systemd:
     name: nftables

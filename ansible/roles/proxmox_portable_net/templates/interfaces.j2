@@ -1,0 +1,21 @@
+auto lo
+iface lo inet loopback
+
+iface {{ pve_effective_wan_iface }} inet manual
+
+# Физический мост для выхода в интернет по DHCP и SNAT, ВМ сюда не подключать
+auto vmbr0
+iface vmbr0 inet dhcp
+    bridge-ports {{ pve_effective_wan_iface }}
+    bridge-stp off
+    bridge-fd 0
+
+# Служебный локальный мост для стабильного старта pve-cluster и /etc/hosts без сети
+auto vmbr99
+iface vmbr99 inet static
+    address {{ pve_node_cfg.cluster_cidr }}
+    bridge-ports none
+    bridge-stp off
+    bridge-fd 0
+
+source /etc/network/interfaces.d/*

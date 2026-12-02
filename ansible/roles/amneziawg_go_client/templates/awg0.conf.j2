@@ -1,0 +1,25 @@
+[Interface]
+Address = {{ pve_node_cfg.awg_ip }}/24
+MTU = {{ vpn.mtu }}
+PrivateKey = {{ awg_keys[inventory_hostname].private_key }}
+
+Jc = {{ vpn.obfuscation.jc }}
+Jmin = {{ vpn.obfuscation.jmin }}
+Jmax = {{ vpn.obfuscation.jmax }}
+S1 = {{ vpn.obfuscation.s1 }}
+S2 = {{ vpn.obfuscation.s2 }}
+S3 = {{ vpn.obfuscation.s3 }}
+S4 = {{ vpn.obfuscation.s4 }}
+H1 = {{ vpn.obfuscation.h1 }}
+H2 = {{ vpn.obfuscation.h2 }}
+H3 = {{ vpn.obfuscation.h3 }}
+H4 = {{ vpn.obfuscation.h4 }}
+I1 = {{ vpn.obfuscation.i1 }}
+
+[Peer]
+PublicKey = {{ awg_keys.vps.public_key }}
+# Прямой IPv4-адрес защищает от сбоя при холодном старте до получения DNS по DHCP
+Endpoint = {{ vps_public_ip }}:{{ vpn.port }}
+# Longest Prefix Match оставляет локальную подсеть {{ pve_node_cfg.sdn_subnet }} на vnet0, а прочие узлы уводит в awg0
+AllowedIPs = {{ vpn.subnet }}, {{ homelab.aggregate_subnet }}
+PersistentKeepalive = {{ vpn.persistent_keepalive }}

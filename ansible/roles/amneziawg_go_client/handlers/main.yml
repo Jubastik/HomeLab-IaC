@@ -1,0 +1,6 @@
+---
+- name: Перезапустить awg-quick
+  ansible.builtin.systemd:
+    name: "awg-quick@{{ vpn.interface }}"
+    state: restarted
+    daemon_reload: true

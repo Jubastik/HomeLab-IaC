@@ -1,0 +1,100 @@
+---
+- name: Установить dhcpcd-base для ifupdown2 и dnsmasq для SDN DHCP
+  ansible.builtin.apt:
+    name:
+      - dhcpcd-base
+      - dnsmasq
+    state: present
+    update_cache: true
+
+- name: Отключить системный dnsmasq.service, чтобы Proxmox SDN управлял им самостоятельно
+  ansible.builtin.systemd:
+    name: dnsmasq
+    enabled: false
+    state: stopped
+
+- name: Убедиться, что служба ksmtuned для KSM включена и работает
+  ansible.builtin.systemd:
+    name: ksmtuned
+    enabled: true
+    state: started
+
+- name: Определить физический порт моста vmbr0, если wan_iface не задан
+  ansible.builtin.shell: |
+    awk '/^iface vmbr0/{f=1} f && /bridge-ports/{print $2; exit}' /etc/network/interfaces
+  register: detected_vmbr0_port
+  changed_when: false
+
+- name: Убедиться, что физический порт для vmbr0 найден
+  ansible.builtin.assert:
+    that:
+      - (pve_node_cfg.wan_iface | length > 0) or (detected_vmbr0_port.stdout | trim | length > 0)
+    fail_msg: "Не удалось определить физический интерфейс для vmbr0. Укажи wan_iface в network.yml."
+
+- name: Зафиксировать имя физического порта vmbr0
+  ansible.builtin.set_fact:
+    pve_effective_wan_iface: "{{ (pve_node_cfg.wan_iface | length > 0) | ternary(pve_node_cfg.wan_iface, detected_vmbr0_port.stdout | trim) }}"
+
+- name: Развернуть портативный /etc/network/interfaces с vmbr0 по DHCP и локальным мостом vmbr99
+  ansible.builtin.template:
+    src: interfaces.j2
+    dest: /etc/network/interfaces
+    mode: "0644"
+  register: pve_interfaces_cfg
+
+- name: Развернуть /etc/hosts с привязкой имени узла к адресу {{ pve_node_cfg.cluster_ip }} на vmbr99
+  ansible.builtin.template:
+    src: hosts.j2
+    dest: /etc/hosts
+    mode: "0644"
+
+- name: Разрешить snippets и import на локальном хранилище для OpenTofu
+  ansible.builtin.command: pvesm set local --content backup,iso,vztmpl,snippets,import
+  changed_when: false
+
+- name: Проверить существование SDN-зоны {{ pve_node_cfg.sdn_zone }}
+  ansible.builtin.command: "pvesh get /cluster/sdn/zones/{{ pve_node_cfg.sdn_zone }}"
+  register: sdn_zone_check
+  changed_when: false
+  failed_when: false
+
+- name: Создать SDN Simple Zone {{ pve_node_cfg.sdn_zone }} без Dedicated VRF
+  ansible.builtin.command: >
+    pvesh create /cluster/sdn/zones
+    --type simple
+    --zone {{ pve_node_cfg.sdn_zone }}
+    --ipam pve
+    --dhcp dnsmasq
+  when: sdn_zone_check.rc != 0
+
+- name: Проверить существование SDN VNet {{ pve_node_cfg.sdn_vnet }}
+  ansible.builtin.command: "pvesh get /cluster/sdn/vnets/{{ pve_node_cfg.sdn_vnet }}"
+  register: sdn_vnet_check
+  changed_when: false
+  failed_when: false
+
+- name: Создать SDN VNet {{ pve_node_cfg.sdn_vnet }}
+  ansible.builtin.command: >
+    pvesh create /cluster/sdn/vnets
+    --vnet {{ pve_node_cfg.sdn_vnet }}
+    --zone {{ pve_node_cfg.sdn_zone }}
+  when: sdn_vnet_check.rc != 0
+
+- name: Проверить существование подсети {{ pve_node_cfg.sdn_subnet }} в {{ pve_node_cfg.sdn_vnet }}
+  ansible.builtin.shell: "pvesh get /cluster/sdn/vnets/{{ pve_node_cfg.sdn_vnet }}/subnets --output-format json | grep -q '{{ pve_node_cfg.sdn_subnet }}'"
+  register: sdn_subnet_check
+  changed_when: false
+  failed_when: false
+
+- name: Создать подсеть {{ pve_node_cfg.sdn_subnet }} со шлюзом {{ pve_node_cfg.sdn_gateway }} и DHCP-пулом без SDN SNAT
+  ansible.builtin.command: >
+    pvesh create /cluster/sdn/vnets/{{ pve_node_cfg.sdn_vnet }}/subnets
+    --subnet {{ pve_node_cfg.sdn_subnet }}
+    --type subnet
+    --gateway {{ pve_node_cfg.sdn_gateway }}
+    --dhcp-range start-address={{ pve_node_cfg.sdn_dhcp_start }},end-address={{ pve_node_cfg.sdn_dhcp_end }}
+  when: sdn_subnet_check.rc != 0
+
+- name: Зафиксировать необходимость применения сети и SDN в Play 2
+  ansible.builtin.set_fact:
+    pve_needs_net_reload: "{{ pve_interfaces_cfg.changed or (sdn_zone_check.rc != 0) or (sdn_vnet_check.rc != 0) or (sdn_subnet_check.rc != 0) }}"

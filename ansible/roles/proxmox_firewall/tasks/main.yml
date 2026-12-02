@@ -1,0 +1,54 @@
+---
+- name: Проверить наличие SSH-ключей в /root/.ssh/authorized_keys
+  ansible.builtin.stat:
+    path: /root/.ssh/authorized_keys
+  register: root_auth_keys
+
+- name: Запретить вход по паролю в SSH при наличии настроенных ключей
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-homelab-hardening.conf
+    mode: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+  when:
+    - root_auth_keys.stat.exists
+    - root_auth_keys.stat.size > 0
+  notify: Перезагрузить ssh на Proxmox
+
+- name: Установить nftables на хост Proxmox
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Создать каталог systemd drop-in для nftables.service
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: "0755"
+
+- name: Отключить ExecStop flush ruleset у nftables.service, чтобы не стирать правила SDN
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/no-flush.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStop=
+
+- name: Развернуть правила nftables без конфликта с таблицами SDN
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0640"
+    validate: "nft -c -f %s"
+  notify: Перезагрузить правила nftables на Proxmox без flush ruleset
+
+- name: Применить правила nftables немедленно
+  ansible.builtin.meta: flush_handlers
+
+- name: Включить и запустить сервис nftables
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+    daemon_reload: true
