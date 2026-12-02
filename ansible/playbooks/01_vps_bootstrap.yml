@@ -1,0 +1,8 @@
+---
+- name: Этап 1 - Первичная настройка VPS, AmneziaWG и миграция стеков Dockge и Zoraxy
+  hosts: vps_nodes
+  become: true
+  roles:
+    - common_security
+    - amneziawg_hub
+    - vps_dockge_stacks

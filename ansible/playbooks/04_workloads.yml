@@ -1,0 +1,6 @@
+---
+- name: Этап 4 - Настройка основной Docker-ВМ и главного Dockge без автообновлений
+  hosts: docker_hosts
+  become: true
+  roles:
+    - vm_docker_workload

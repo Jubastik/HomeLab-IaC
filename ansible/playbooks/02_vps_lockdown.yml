@@ -1,0 +1,15 @@
+---
+- name: Этап 2 - Проверить, что подключение идет по VPN 10.10.8.1 перед закрытием SSH на enp3s0
+  hosts: vps_nodes
+  gather_facts: true
+  become: true
+  pre_tasks:
+    - name: Убедиться, что vps_bootstrap_mode выключен и ansible_host указывает на VPN
+      ansible.builtin.assert:
+        that:
+          - not (vps_bootstrap_mode | default(false) | bool)
+          - ansible_host == vpn.vps_ip
+        fail_msg: "ОПАСНО: запускай 02_vps_lockdown.yml только после проверки доступа по {{ vpn.vps_ip }} без vps_bootstrap_mode"
+  roles:
+    - vps_firewall_nft
+    - vps_crowdsec

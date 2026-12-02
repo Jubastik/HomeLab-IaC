@@ -1,0 +1,28 @@
+---
+- name: Этап 3a - Репозитории, amneziawg-go и подготовка сети и SDN
+  hosts: proxmox_nodes
+  gather_facts: true
+  pre_tasks:
+    - name: Отключить enterprise-репозитории и подключить pve-no-subscription
+      ansible.builtin.include_role:
+        name: proxmox_portable_net
+        tasks_from: repos
+  roles:
+    - common_security
+    - amneziawg_go_client
+    - proxmox_portable_net
+
+- name: Этап 3b - Применение vmbr0 DHCP, SDN и nftables поверх поднятого awg0
+  hosts: proxmox_nodes
+  gather_facts: false
+  vars:
+    ansible_host: "{{ pve_node_cfg.awg_ip }}"
+  tasks:
+    - name: Перезагрузить сеть и SDN с сохранением доступа через awg0
+      ansible.builtin.include_role:
+        name: proxmox_portable_net
+        tasks_from: apply_net
+
+    - name: Применить файрвол Proxmox и динамический masquerade
+      ansible.builtin.include_role:
+        name: proxmox_firewall
