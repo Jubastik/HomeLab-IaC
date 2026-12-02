@@ -1,0 +1,164 @@
+---
+- name: Установить базовые пакеты для подключения репозитория CrowdSec
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - gnupg
+    state: present
+
+- name: Скачать GPG-ключ репозитория CrowdSec
+  ansible.builtin.get_url:
+    url: https://packagecloud.io/crowdsec/crowdsec/gpgkey
+    dest: /etc/apt/keyrings/crowdsec_crowdsec-archive-keyring.asc
+    mode: "0644"
+
+- name: Добавить репозиторий CrowdSec для {{ ansible_distribution_release }}
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/crowdsec_crowdsec-archive-keyring.asc] https://packagecloud.io/crowdsec/crowdsec/{{ ansible_distribution | lower }} {{ ansible_distribution_release }} main"
+    state: present
+    update_cache: true
+
+- name: Установить CrowdSec и python3-yaml
+  ansible.builtin.apt:
+    name:
+      - crowdsec
+      - python3-yaml
+    state: present
+
+- name: Включить и запустить сервис crowdsec до установки bouncer
+  ansible.builtin.systemd:
+    name: crowdsec
+    enabled: true
+    state: started
+
+- name: Установить crowdsec-firewall-bouncer-nftables
+  ansible.builtin.apt:
+    name:
+      - crowdsec-firewall-bouncer-nftables
+    state: present
+
+- name: Обновить индекс CrowdSec Hub
+  ansible.builtin.command: cscli hub update
+  changed_when: false
+
+- name: Установить базовые коллекции CrowdSec - linux и http
+  ansible.builtin.command: "cscli collections install {{ item }}"
+  loop:
+    - crowdsecurity/linux
+    - crowdsecurity/base-http-scenarios
+  register: cs_collections
+  changed_when: "'already installed' not in cs_collections.stderr and 'already installed' not in cs_collections.stdout"
+
+- name: Разместить пользовательский парсер логов Zoraxy
+  ansible.builtin.copy:
+    dest: /etc/crowdsec/parsers/s01-parse/zoraxy-logs.yaml
+    mode: "0644"
+    content: |
+      name: homelab/zoraxy-logs
+      description: "Parse Zoraxy access logs"
+      filter: "evt.Line.Labels.type == 'zoraxy'"
+      onsuccess: next_stage
+      nodes:
+        - grok:
+            pattern: '\[%{TIMESTAMP_ISO8601:time_stamp}\] \[router:%{DATA:router_type}\] \[origin:%{IPORHOST:target_server}?\] \[client:? %{IPORHOST:remote_addr}\](?: \[useragent: %{DATA:http_user_agent}\])? %{WORD:verb} %{DATA:request} %{NUMBER:status}'
+            apply_on: message
+      statics:
+        - meta: log_type
+          value: http_access-log
+        - target: evt.StrTime
+          expression: evt.Parsed.time_stamp
+        - meta: service
+          value: http
+        - meta: source_ip
+          expression: evt.Parsed.remote_addr
+        - meta: http_status
+          expression: evt.Parsed.status
+        - meta: http_path
+          expression: evt.Parsed.request
+        - meta: http_verb
+          expression: evt.Parsed.verb
+        - meta: http_user_agent
+          expression: evt.Parsed.http_user_agent
+        - meta: target_server
+          expression: evt.Parsed.target_server
+  notify: Перезапустить CrowdSec
+
+- name: Определить путь тома zoraxy_zoraxy_config на хосте
+  ansible.builtin.command: "docker volume inspect zoraxy_zoraxy_config --format '{{ '{{' }} .Mountpoint {{ '}}' }}'"
+  register: zoraxy_config_mount
+  changed_when: false
+
+- name: Добавить источник логов Zoraxy в acquis.d
+  ansible.builtin.copy:
+    dest: /etc/crowdsec/acquis.d/zoraxy.yaml
+    mode: "0644"
+    content: |
+      filenames:
+        - "{{ zoraxy_config_mount.stdout | trim }}/log/zr_*.log"
+      labels:
+        type: zoraxy
+  notify: Перезапустить CrowdSec
+
+- name: Добавить VPN-подсети в белый список CrowdSec
+  ansible.builtin.copy:
+    dest: /etc/crowdsec/parsers/s02-enrich/homelab-whitelist.yaml
+    mode: "0644"
+    content: |
+      name: homelab/vpn-whitelist
+      description: "Whitelist private VPN and homelab subnets"
+      whitelist:
+        reason: "Homelab VPN subnets"
+        cidr:
+          - "{{ vpn.subnet }}"
+          - "{{ homelab.aggregate_subnet }}"
+  notify: Перезапустить CrowdSec
+
+- name: Настроить API-ключ и forward в nftables_hooks конфигурации bouncer
+  ansible.builtin.shell: |
+    CFG="/etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml"
+    python3 -c '
+    import json, subprocess, sys, yaml
+    p = sys.argv[1]
+    with open(p) as f:
+        d = yaml.safe_load(f) or {}
+    changed = False
+
+    api_key = str(d.get("api_key") or "").strip()
+    bouncers = json.loads(subprocess.check_output(["cscli", "bouncers", "list", "-o", "json"], text=True) or "[]")
+    if not api_key or api_key in ("<API_KEY>", "${API_KEY}") or not bouncers:
+        subprocess.run(["cscli", "bouncers", "delete", "crowdsec-firewall-bouncer"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        new_key = subprocess.check_output(["cscli", "bouncers", "add", "crowdsec-firewall-bouncer", "-o", "raw"], text=True).strip()
+        if not new_key:
+            raise RuntimeError("Empty bouncer key from cscli")
+        d["api_key"] = new_key
+        changed = True
+
+    nft = d.get("nftables")
+    target = nft if isinstance(nft, dict) and "nftables_hooks" in nft else d
+    hooks = target.setdefault("nftables_hooks", ["input"])
+    for h in ("input", "forward"):
+        if h not in hooks:
+            hooks.append(h)
+            changed = True
+
+    if changed:
+        with open(p, "w") as f:
+            yaml.safe_dump(d, f, sort_keys=False)
+        print("CHANGED")
+    ' "$CFG"
+  register: bouncer_patch
+  changed_when: "'CHANGED' in bouncer_patch.stdout"
+  no_log: true
+  notify: Перезапустить CrowdSec nftables bouncer
+
+- name: Применить изменения конфигурации CrowdSec перед запуском bouncer
+  ansible.builtin.meta: flush_handlers
+
+- name: Включить и запустить сервисы CrowdSec
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop:
+    - crowdsec
+    - crowdsec-firewall-bouncer

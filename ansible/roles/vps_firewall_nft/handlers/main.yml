@@ -1,0 +1,4 @@
+---
+- name: Перезагрузить правила nftables без flush ruleset
+  ansible.builtin.command: nft -f /etc/nftables.conf
+  changed_when: true

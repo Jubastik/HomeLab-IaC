@@ -1,0 +1,76 @@
+#!/usr/sbin/nft -f
+
+# Удаляем и пересоздаем только собственную таблицу, сохраняя таблицы Docker и CrowdSec
+table inet vps_filter
+delete table inet vps_filter
+
+table inet vps_filter {
+    set public_tcp_ports {
+        type inet_service
+        elements = { {{ ports.vps_public_tcp | join(', ') }} }
+    }
+
+    set vpn_http_ports {
+        type inet_service
+        elements = { 80, 443 }
+    }
+
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iifname "lo" accept
+        ct state established,related accept
+        ct state invalid drop
+
+        icmp type { echo-request, destination-unreachable, time-exceeded } accept
+        icmpv6 type { echo-request, destination-unreachable, packet-too-big, time-exceeded, nd-neighbor-solicit, nd-neighbor-advert, nd-router-solicit, nd-router-advert } accept
+
+        # Внешний интерфейс: только публичные веб-порты для IPv6 и userland-proxy и AmneziaWG, порт 22/tcp закрыт
+        iifname "{{ vps_wan_iface }}" tcp dport @public_tcp_ports accept
+        iifname "{{ vps_wan_iface }}" udp dport {{ vpn.port }} accept
+
+        # Туннель AmneziaWG: SSH к самому хосту только с ноутбука, контейнерные порты идут через forward после DNAT
+        iifname "{{ vpn.interface }}" ip saddr {{ vpn.laptop_ip }} tcp dport 22 accept
+
+        # Локальные контейнеры Docker к сервисам на хосте: Zoraxy к uptime-kuma и itmo_ical
+        iifname "docker0" tcp dport { {{ ports.vps_admin_kuma }}, {{ ports.vps_itmo_ical }} } accept
+        iifname "br-*" tcp dport { {{ ports.vps_admin_kuma }}, {{ ports.vps_itmo_ical }} } accept
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+
+        # TCP MSS Clamping для предотвращения фрагментации HTTPS через VPN
+        iifname "{{ vpn.interface }}" tcp flags syn tcp option maxseg size set rt mtu
+        oifname "{{ vpn.interface }}" tcp flags syn tcp option maxseg size set rt mtu
+
+        # Внешний трафик к Docker-мостам: только разрешенные публичные порты, а 5001, 5002, 5003 и 35601 закрыты
+        iifname "{{ vps_wan_iface }}" oifname "docker0" tcp dport @public_tcp_ports accept
+        iifname "{{ vps_wan_iface }}" oifname "br-*" tcp dport @public_tcp_ports accept
+
+        # Исходящий трафик контейнеров в интернет для ACME, образов и проверок, а также в подсети ВМ
+        iifname "docker0" oifname "{{ vps_wan_iface }}" accept
+        iifname "br-*" oifname "{{ vps_wan_iface }}" accept
+        iifname "docker0" oifname "{{ vpn.interface }}" ip daddr {{ homelab.aggregate_subnet }} accept
+        iifname "br-*" oifname "{{ vpn.interface }}" ip daddr {{ homelab.aggregate_subnet }} accept
+
+        # Связь между Docker-мостами на самой VPS
+        iifname "br-*" oifname "br-*" accept
+        iifname "docker0" oifname "br-*" accept
+        iifname "br-*" oifname "docker0" accept
+
+        # Трафик из VPN к Docker-контейнерам после DNAT
+        iifname "{{ vpn.interface }}" ip saddr {{ vpn.laptop_ip }} oifname "docker0" accept
+        iifname "{{ vpn.interface }}" ip saddr {{ vpn.laptop_ip }} oifname "br-*" accept
+        iifname "{{ vpn.interface }}" ip saddr {{ workloads.docker_vm_ip }} oifname "docker0" tcp dport {{ ports.vps_admin_dockge }} accept
+        iifname "{{ vpn.interface }}" ip saddr {{ workloads.docker_vm_ip }} oifname "br-*" tcp dport {{ ports.vps_admin_dockge }} accept
+        iifname "{{ vpn.interface }}" ip saddr { {{ vpn.subnet }}, {{ homelab.aggregate_subnet }} } oifname "docker0" tcp dport @vpn_http_ports accept
+        iifname "{{ vpn.interface }}" ip saddr { {{ vpn.subnet }}, {{ homelab.aggregate_subnet }} } oifname "br-*" tcp dport @vpn_http_ports accept
+
+        # Маршрутизация между узлами VPN без NAT, VPS не служит Exit Node в интернет
+        iifname "{{ vpn.interface }}" oifname "{{ vpn.interface }}" ip saddr { {{ vpn.subnet }}, {{ homelab.aggregate_subnet }} } ip daddr { {{ vpn.subnet }}, {{ homelab.aggregate_subnet }} } accept
+    }
+}

@@ -1,0 +1,10 @@
+---
+- name: Перезапустить CrowdSec
+  ansible.builtin.systemd:
+    name: crowdsec
+    state: restarted
+
+- name: Перезапустить CrowdSec nftables bouncer
+  ansible.builtin.systemd:
+    name: crowdsec-firewall-bouncer
+    state: restarted

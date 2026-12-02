@@ -11,7 +11,6 @@ services:
     volumes:
       - zoraxy_zoraxy_config:/opt/zoraxy/config
       - zoraxy_zoraxy_plugin:/opt/zoraxy/plugin
-      - {{ vps_zoraxy_log_dir }}:/opt/zoraxy/log
     environment:
       - FASTGEOIP=true
 

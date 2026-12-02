@@ -1,7 +1,6 @@
 ---
 vps_wan_iface: "{{ ansible_default_ipv4.interface }}"
 vps_stacks_dir: "/opt/stacks"
-vps_zoraxy_log_dir: "/opt/zoraxy-logs"
 vps_disable_zerotier: true
 
 # Локальные Docker-тома и сети, сохраняемые при переносе в Ansible

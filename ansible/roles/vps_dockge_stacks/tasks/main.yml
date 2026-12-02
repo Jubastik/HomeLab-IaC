@@ -24,14 +24,6 @@
     vps_dockremap_uid: "{{ (vps_preserve_docker_userns | bool) | ternary((dockremap_ids.stdout | trim).split(':')[0], 'root') }}"
     vps_dockremap_gid: "{{ (vps_preserve_docker_userns | bool) | ternary((dockremap_ids.stdout | trim).split(':')[1], 'root') }}"
 
-- name: Настроить права доступа к каталогу логов Zoraxy для userns-remap
-  ansible.builtin.file:
-    path: "{{ vps_zoraxy_log_dir }}"
-    state: directory
-    owner: "{{ vps_dockremap_uid }}"
-    group: "{{ vps_dockremap_gid }}"
-    mode: "0755"
-
 - name: Создать каталоги стеков в {{ vps_stacks_dir }}
   ansible.builtin.file:
     path: "{{ vps_stacks_dir }}/{{ item }}"

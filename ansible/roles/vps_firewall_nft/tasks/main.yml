@@ -1,0 +1,69 @@
+---
+- name: Установить nftables
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: Создать каталог systemd drop-in для nftables.service
+  ansible.builtin.file:
+    path: /etc/systemd/system/nftables.service.d
+    state: directory
+    mode: "0755"
+
+- name: Отключить ExecStop flush ruleset у nftables.service, чтобы не стирать правила Docker и CrowdSec
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/nftables.service.d/no-flush.conf
+    mode: "0644"
+    content: |
+      [Service]
+      ExecStop=
+
+- name: Записать правила nftables без flush ruleset, чтобы сохранить таблицы Docker и CrowdSec
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0640"
+    validate: "nft -c -f %s"
+  notify: Перезагрузить правила nftables без flush ruleset
+
+- name: Применить правила nftables немедленно
+  ansible.builtin.meta: flush_handlers
+
+- name: Включить и запустить сервис nftables
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Отключить UFW после перехода на nftables
+  ansible.builtin.shell: |
+    if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+      ufw --force disable
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Остановить и отключить сервис UFW
+  ansible.builtin.systemd:
+    name: ufw
+    enabled: false
+    state: stopped
+  failed_when: false
+
+- name: Проверить наличие сервиса ZeroTier
+  ansible.builtin.systemd:
+    name: zerotier-one
+  register: zt_service
+  failed_when: false
+
+- name: Отключить ZeroTier после проверки awg0
+  ansible.builtin.systemd:
+    name: zerotier-one
+    enabled: false
+    state: stopped
+  when:
+    - vps_disable_zerotier | bool
+    - zt_service.status is defined
+    - zt_service.status.LoadState | default('not-found') != 'not-found'
