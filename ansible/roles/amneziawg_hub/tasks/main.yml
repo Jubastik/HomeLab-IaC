@@ -1,0 +1,104 @@
+---
+- name: Проверить ОС Ubuntu и заполнение ключей AmneziaWG
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == "Ubuntu"
+      - awg_keys is defined
+      - awg_keys.vps.private_key is not search('TODO')
+      - awg_keys.laptop.public_key is not search('TODO')
+      - awg_keys.pve1.public_key is not search('TODO')
+      - vps_public_ip is not search('TODO')
+    fail_msg: "Требуется Ubuntu для ppa:amnezia/ppa, а также заполненные vps_public_ip в network.yml и ключи в secrets.sops.yml"
+
+- name: Установить базовые пакеты для AmneziaWG
+  ansible.builtin.apt:
+    name:
+      - software-properties-common
+      - python3-launchpadlib
+      - gnupg2
+      - "linux-headers-{{ ansible_kernel }}"
+    state: present
+    update_cache: true
+
+- name: Подключить PPA AmneziaWG
+  ansible.builtin.apt_repository:
+    repo: ppa:amnezia/ppa
+    state: present
+    update_cache: true
+
+- name: Установить amneziawg и amneziawg-tools
+  ansible.builtin.apt:
+    name:
+      - amneziawg
+      - amneziawg-tools
+    state: present
+
+- name: Загрузить модуль ядра amneziawg
+  community.general.modprobe:
+    name: amneziawg
+    state: present
+    persistent: present
+
+- name: Настроить параметры ядра sysctl для VPN-хаба и nonlocal bind
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-homelab-vpn.conf
+    state: present
+    reload: true
+  loop:
+    - { key: "net.ipv4.ip_forward", value: "1" }
+    - { key: "net.ipv4.ip_nonlocal_bind", value: "1" }
+
+- name: Создать каталог конфигурации AmneziaWG
+  ansible.builtin.file:
+    path: /etc/amnezia/amneziawg
+    state: directory
+    mode: "0700"
+
+- name: Сгенерировать конфигурацию сервера {{ vpn.interface }}.conf
+  ansible.builtin.template:
+    src: awg0.conf.j2
+    dest: "/etc/amnezia/amneziawg/{{ vpn.interface }}.conf"
+    mode: "0600"
+  register: awg_server_conf
+
+- name: Проверить, активен ли интерфейс {{ vpn.interface }}
+  ansible.builtin.command: "ip link show {{ vpn.interface }}"
+  register: awg_link_check
+  changed_when: false
+  failed_when: false
+
+- name: Включить и запустить awg-quick@{{ vpn.interface }} при первом старте
+  ansible.builtin.systemd:
+    name: "awg-quick@{{ vpn.interface }}"
+    enabled: true
+    state: started
+  when: awg_link_check.rc != 0
+
+- name: Применить обновленные пиры через awg syncconf без обрыва SSH-сессии
+  ansible.builtin.shell: "awg syncconf {{ vpn.interface }} <(awg-quick strip /etc/amnezia/amneziawg/{{ vpn.interface }}.conf)"
+  args:
+    executable: /bin/bash
+  when: awg_link_check.rc == 0 and awg_server_conf.changed
+  changed_when: true
+
+- name: Временно открыть {{ vpn.port }}/udp и маршрутизацию awg0 в UFW на этапе bootstrap
+  ansible.builtin.shell: |
+    if ufw status | grep -q "Status: active"; then
+      ufw allow {{ vpn.port }}/udp comment 'AmneziaWG'
+      ufw allow in on {{ vpn.interface }} comment 'AmneziaWG input'
+      ufw route allow in on {{ vpn.interface }} out on {{ vpn.interface }} comment 'AmneziaWG hub'
+    fi
+  args:
+    executable: /bin/bash
+  when: vps_bootstrap_mode | default(false) | bool
+  changed_when: false
+
+- name: Сгенерировать локальный профиль клиента для ноутбука laptop_awg0.conf
+  ansible.builtin.template:
+    src: laptop_awg0.conf.j2
+    dest: "{{ playbook_dir }}/../../laptop_awg0.conf"
+    mode: "0600"
+  delegate_to: localhost
+  become: false

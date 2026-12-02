@@ -1,0 +1,22 @@
+services:
+  zoraxy:
+    image: zoraxydocker/zoraxy:latest
+    container_name: zoraxy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "33553:33553"
+      - "{{ vpn.vps_ip }}:{{ ports.vps_admin_zoraxy }}:8000"
+    volumes:
+      - zoraxy_zoraxy_config:/opt/zoraxy/config
+      - zoraxy_zoraxy_plugin:/opt/zoraxy/plugin
+      - {{ vps_zoraxy_log_dir }}:/opt/zoraxy/log
+    environment:
+      - FASTGEOIP=true
+
+volumes:
+  zoraxy_zoraxy_config:
+    external: true
+  zoraxy_zoraxy_plugin:
+    external: true

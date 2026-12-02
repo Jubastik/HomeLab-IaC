@@ -1,0 +1,31 @@
+[Interface]
+Address = {{ vpn.vps_ip }}/24
+ListenPort = {{ vpn.port }}
+MTU = {{ vpn.mtu }}
+PrivateKey = {{ awg_keys.vps.private_key }}
+
+Jc = {{ vpn.obfuscation.jc }}
+Jmin = {{ vpn.obfuscation.jmin }}
+Jmax = {{ vpn.obfuscation.jmax }}
+S1 = {{ vpn.obfuscation.s1 }}
+S2 = {{ vpn.obfuscation.s2 }}
+S3 = {{ vpn.obfuscation.s3 }}
+S4 = {{ vpn.obfuscation.s4 }}
+H1 = {{ vpn.obfuscation.h1 }}
+H2 = {{ vpn.obfuscation.h2 }}
+H3 = {{ vpn.obfuscation.h3 }}
+H4 = {{ vpn.obfuscation.h4 }}
+I1 = {{ vpn.obfuscation.i1 }}
+
+# Ноутбук администратора
+[Peer]
+PublicKey = {{ awg_keys.laptop.public_key }}
+AllowedIPs = {{ vpn.laptop_ip }}/32
+
+# Независимые узлы Proxmox
+{% for node_name, node_cfg in pve_nodes.items() %}
+[Peer]
+# {{ node_name }}
+PublicKey = {{ awg_keys[node_name].public_key }}
+AllowedIPs = {{ node_cfg.awg_ip }}/32, {{ node_cfg.sdn_subnet }}
+{% endfor %}

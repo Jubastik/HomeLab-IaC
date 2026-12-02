@@ -1,0 +1,102 @@
+---
+- name: Проверить наличие Docker и Compose plugin
+  ansible.builtin.command: docker compose version
+  register: docker_compose_check
+  changed_when: false
+  failed_when: false
+
+- name: Установить Docker Engine и Docker Compose plugin при отсутствии
+  ansible.builtin.include_tasks: install_docker.yml
+  when: docker_compose_check.rc != 0
+
+- name: Определить базовые UID и GID для userns-remap пользователя dockremap
+  ansible.builtin.shell: |
+    uid="$(awk -F: '$1=="dockremap"{print $2; exit}' /etc/subuid 2>/dev/null || true)"
+    gid="$(awk -F: '$1=="dockremap"{print $2; exit}' /etc/subgid 2>/dev/null || true)"
+    echo "${uid:-100000}:${gid:-100000}"
+  args:
+    executable: /bin/bash
+  register: dockremap_ids
+  changed_when: false
+
+- name: Зафиксировать UID и GID хоста для userns-remap
+  ansible.builtin.set_fact:
+    vps_dockremap_uid: "{{ (vps_preserve_docker_userns | bool) | ternary((dockremap_ids.stdout | trim).split(':')[0], 'root') }}"
+    vps_dockremap_gid: "{{ (vps_preserve_docker_userns | bool) | ternary((dockremap_ids.stdout | trim).split(':')[1], 'root') }}"
+
+- name: Настроить права доступа к каталогу логов Zoraxy для userns-remap
+  ansible.builtin.file:
+    path: "{{ vps_zoraxy_log_dir }}"
+    state: directory
+    owner: "{{ vps_dockremap_uid }}"
+    group: "{{ vps_dockremap_gid }}"
+    mode: "0755"
+
+- name: Создать каталоги стеков в {{ vps_stacks_dir }}
+  ansible.builtin.file:
+    path: "{{ vps_stacks_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - dockge
+    - zoraxy
+
+- name: Перенести пользовательские стеки из тома dockge_stacks при их наличии
+  ansible.builtin.shell: |
+    VOL_DIR="/var/lib/docker/{{ vps_dockremap_uid }}.{{ vps_dockremap_gid }}/volumes/dockge_stacks/_data"
+    if [ ! -d "$VOL_DIR" ]; then
+      VOL_DIR="/var/lib/docker/volumes/dockge_stacks/_data"
+    fi
+    if [ -d "$VOL_DIR" ]; then
+      for d in "$VOL_DIR"/*; do
+        [ -d "$d" ] || continue
+        name="$(basename "$d")"
+        if [ "$name" != "zoraxy" ] && [ "$name" != "dockge" ] && [ ! -e "{{ vps_stacks_dir }}/$name" ]; then
+          cp -a "$d" "{{ vps_stacks_dir }}/$name"
+        fi
+      done
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Проверить рабочий каталог запущенных legacy-контейнеров
+  ansible.builtin.command: "docker inspect {{ item }} --format '{{ '{{' }} index .Config.Labels \"com.docker.compose.project.working_dir\" {{ '}}' }}'"
+  loop: "{{ vps_legacy_containers }}"
+  register: legacy_inspect
+  changed_when: false
+  failed_when: false
+
+- name: Записать актуальный compose.yaml для Dockge и Zoraxy
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/vps/{{ item }}/compose.yaml.j2"
+    dest: "{{ vps_stacks_dir }}/{{ item }}/compose.yaml"
+    mode: "0644"
+  loop:
+    - dockge
+    - zoraxy
+
+- name: Гарантировать наличие внешних томов Dockge и Zoraxy на чистой установке
+  community.docker.docker_volume:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - dockge_data
+    - zoraxy_zoraxy_config
+    - zoraxy_zoraxy_plugin
+
+- name: Освободить имена контейнеров от старого пути Compose без удаления томов
+  ansible.builtin.command: "docker rm -f {{ item.item }}"
+  loop: "{{ legacy_inspect.results }}"
+  when:
+    - item.rc == 0
+    - item.stdout | trim != (vps_stacks_dir ~ '/' ~ ((item.item == 'zoraxy') | ternary('zoraxy', 'dockge')))
+  changed_when: true
+
+- name: Запустить управляемые стеки Dockge и Zoraxy
+  community.docker.docker_compose_v2:
+    project_src: "{{ vps_stacks_dir }}/{{ item }}"
+    state: present
+  loop:
+    - dockge
+    - zoraxy

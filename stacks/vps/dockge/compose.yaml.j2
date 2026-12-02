@@ -1,0 +1,18 @@
+services:
+  dockge:
+    image: louislam/dockge:1
+    container_name: dockge-dockge-1
+    restart: unless-stopped
+    userns_mode: "host"
+    ports:
+      - "{{ vpn.vps_ip }}:{{ ports.vps_admin_dockge }}:5001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dockge_data:/app/data
+      - {{ vps_stacks_dir }}:{{ vps_stacks_dir }}
+    environment:
+      - DOCKGE_STACKS_DIR={{ vps_stacks_dir }}
+
+volumes:
+  dockge_data:
+    external: true
