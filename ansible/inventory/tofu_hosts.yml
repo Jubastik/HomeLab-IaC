@@ -10,4 +10,8 @@
     "k3s_nodes":
       "hosts": {}
     "sandbox_vms":
-      "hosts": {}
+      "hosts":
+        "sandbox-01":
+          "ansible_become": true
+          "ansible_host": "10.173.1.30"
+          "ansible_user": "artem"

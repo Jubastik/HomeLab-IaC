@@ -122,5 +122,16 @@ variable "vms" {
       ansible_group    = "k3s_nodes"
       tags             = ["k3s", "worker"]
     }
+    sandbox-01 = {
+      enabled          = true
+      vm_id            = 131
+      cores            = 1
+      memory_dedicated = 1024
+      memory_floating  = 512
+      disk_size        = 15
+      ip_cidr          = "10.173.1.30/24"
+      ansible_group    = "sandbox_vms"
+      tags             = ["sandbox", "itmo"]
+    }
   }
 }
