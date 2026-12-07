@@ -1,10 +1,3 @@
 ---
 vps_wan_iface: "{{ ansible_default_ipv4.interface }}"
 vps_stacks_dir: "/opt/stacks"
-vps_disable_zerotier: true
-
-# Локальные Docker-тома и сети, сохраняемые при переносе в Ansible
-vps_preserve_docker_userns: true
-vps_legacy_containers:
-  - zoraxy
-  - dockge-dockge-1

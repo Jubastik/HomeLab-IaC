@@ -38,7 +38,6 @@
       {
         "userns-remap": "default"
       }
-  when: vps_preserve_docker_userns | bool
 
 - name: Включить и запустить Docker
   ansible.builtin.systemd:

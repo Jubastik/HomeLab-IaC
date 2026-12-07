@@ -1,5 +1,5 @@
 ---
-- name: Этап 1 - Первичная настройка VPS, AmneziaWG и миграция стеков Dockge и Zoraxy
+- name: Этап 1 - Первичная настройка VPS, AmneziaWG, Dockge и Zoraxy
   hosts: vps_nodes
   become: true
   roles:

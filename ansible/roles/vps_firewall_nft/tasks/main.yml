@@ -73,19 +73,3 @@
     enabled: false
     state: stopped
   failed_when: false
-
-- name: Проверить наличие сервиса ZeroTier
-  ansible.builtin.systemd:
-    name: zerotier-one
-  register: zt_service
-  failed_when: false
-
-- name: Отключить ZeroTier после проверки awg0
-  ansible.builtin.systemd:
-    name: zerotier-one
-    enabled: false
-    state: stopped
-  when:
-    - vps_disable_zerotier | bool
-    - zt_service.status is defined
-    - zt_service.status.LoadState | default('not-found') != 'not-found'

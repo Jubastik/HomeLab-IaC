@@ -85,7 +85,7 @@
 
 - name: Временно открыть {{ vpn.port }}/udp и маршрутизацию awg0 в UFW на этапе bootstrap
   ansible.builtin.shell: |
-    if ufw status | grep -q "Status: active"; then
+    if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
       ufw allow {{ vpn.port }}/udp comment 'AmneziaWG'
       ufw allow in on {{ vpn.interface }} comment 'AmneziaWG input'
       ufw route allow in on {{ vpn.interface }} out on {{ vpn.interface }} comment 'AmneziaWG hub'
