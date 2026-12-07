@@ -1,0 +1,2 @@
+vm_ssh_public_key = "ssh-ed25519 TODO_PUBLIC_KEY"
+vm_ssh_user       = "artem"

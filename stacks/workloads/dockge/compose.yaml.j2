@@ -1,0 +1,14 @@
+services:
+  dockge:
+    image: {{ dockge_image }}
+    container_name: dockge
+    restart: unless-stopped
+    userns_mode: "host"
+    ports:
+      - "{{ dockge_port }}:5001"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./data:/app/data
+      - {{ docker_stacks_dir }}:{{ docker_stacks_dir }}
+    environment:
+      - DOCKGE_STACKS_DIR={{ docker_stacks_dir }}

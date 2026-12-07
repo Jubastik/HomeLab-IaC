@@ -1,0 +1,5 @@
+---
+- name: Перезапустить Docker после изменения daemon.json
+  ansible.builtin.systemd:
+    name: docker
+    state: restarted

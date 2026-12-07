@@ -1,9 +1,13 @@
-# Этот файл автоматически перезаписывается командой `tofu apply`
-all:
-  children:
-    docker_hosts:
-      hosts: {}
-    k3s_nodes:
-      hosts: {}
-    sandbox_vms:
-      hosts: {}
+# Автоматически сгенерировано OpenTofu, не редактировать вручную
+"all":
+  "children":
+    "docker_hosts":
+      "hosts":
+        "docker-01":
+          "ansible_become": true
+          "ansible_host": "10.173.1.10"
+          "ansible_user": "artem"
+    "k3s_nodes":
+      "hosts": {}
+    "sandbox_vms":
+      "hosts": {}

@@ -23,3 +23,18 @@
       Suites: trixie
       Components: pve-no-subscription
       Signed-By: /usr/share/keyrings/proxmox-archive-keyring.gpg
+
+- name: Запретить dhcpcd перезаписывать /etc/resolv.conf локальным DNS роутера
+  ansible.builtin.lineinfile:
+    path: /etc/dhcpcd.conf
+    line: "nohook resolv.conf"
+    create: true
+    mode: "0644"
+
+- name: Зафиксировать публичные DNS 1.1.1.1 и 9.9.9.9 в /etc/resolv.conf до apt update
+  ansible.builtin.copy:
+    dest: /etc/resolv.conf
+    mode: "0644"
+    content: |
+      nameserver 1.1.1.1
+      nameserver 9.9.9.9

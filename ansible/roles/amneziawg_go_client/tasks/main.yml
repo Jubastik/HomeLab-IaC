@@ -3,9 +3,9 @@
   ansible.builtin.assert:
     that:
       - awg_keys is defined
-      - awg_keys[inventory_hostname].private_key is not search('REPLACE_WITH')
-      - awg_keys.vps.public_key is not search('REPLACE_WITH')
-      - vps_public_ip is not search('REPLACE_WITH')
+      - awg_keys[inventory_hostname].private_key is not search('TODO')
+      - awg_keys.vps.public_key is not search('TODO')
+      - vps_public_ip is not search('TODO')
     fail_msg: "Заполни vps_public_ip в network.yml и ключи {{ inventory_hostname }} в secrets.sops.yml"
 
 - name: Установить зависимости для сборки amneziawg-go и amneziawg-tools без DKMS

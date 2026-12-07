@@ -3,7 +3,7 @@
   hosts: proxmox_nodes
   gather_facts: true
   pre_tasks:
-    - name: Отключить enterprise-репозитории и подключить pve-no-subscription
+    - name: Отключить enterprise-репозитории, подключить pve-no-subscription и зафиксировать DNS
       ansible.builtin.include_role:
         name: proxmox_portable_net
         tasks_from: repos

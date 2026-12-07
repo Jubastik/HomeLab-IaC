@@ -1,0 +1,68 @@
+---
+- name: Установить базовые пакеты для подключения репозитория Docker
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+
+- name: Скачать GPG-ключ Docker
+  ansible.builtin.get_url:
+    url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+    dest: /etc/apt/keyrings/docker.asc
+    mode: "0644"
+
+- name: Подключить официальный репозиторий Docker
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/{{ ansible_distribution | lower }} {{ ansible_distribution_release }} stable"
+    state: present
+    update_cache: true
+
+- name: Установить Docker Engine и Docker Compose plugin
+  ansible.builtin.apt:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-compose-plugin
+    state: present
+
+- name: Настроить userns-remap=default в /etc/docker/daemon.json
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+    content: |
+      {
+        "userns-remap": "{{ docker_userns_remap }}"
+      }
+  notify: Перезапустить Docker после изменения daemon.json
+
+- name: Применить конфигурацию Docker перед запуском стеков
+  ansible.builtin.meta: flush_handlers
+
+- name: Включить и запустить Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Создать каталоги стеков на Docker VM
+  ansible.builtin.file:
+    path: "{{ docker_stacks_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - dockge
+
+- name: Записать compose.yaml основного Dockge
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/dockge/compose.yaml.j2"
+    dest: "{{ docker_stacks_dir }}/dockge/compose.yaml"
+    mode: "0644"
+
+- name: Запустить основной Dockge
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_stacks_dir }}/dockge"
+    state: present
