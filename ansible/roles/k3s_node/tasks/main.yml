@@ -96,8 +96,13 @@
   changed_when: false
 
 - name: Установить ArgoCD в namespace argocd
-  ansible.builtin.command:
-    cmd: "k3s kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -sfL "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml" \
+      | sed 's|public.ecr.aws/docker/library/|docker.io/library/|g' \
+      | k3s kubectl apply -n argocd --server-side --force-conflicts -f -
+  args:
+    executable: /bin/bash
   register: argocd_install
   changed_when: "'created' in argocd_install.stdout or 'configured' in argocd_install.stdout"
 
@@ -118,6 +123,7 @@
   ansible.builtin.command:
     cmd: "k3s kubectl -n argocd rollout status {{ item }} --timeout=180s"
   loop:
+    - deploy/argocd-redis
     - deploy/argocd-server
     - deploy/argocd-repo-server
     - statefulset/argocd-application-controller
