@@ -1,0 +1,158 @@
+---
+- name: Установить базовые пакеты для k3s
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - open-iscsi
+      - jq
+    state: present
+    update_cache: true
+
+- name: Настроить параметры ядра для Kubernetes
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    sysctl_file: /etc/sysctl.d/99-k3s.conf
+    reload: true
+  loop:
+    - { key: "net.ipv4.ip_forward", value: "1" }
+    - { key: "fs.inotify.max_user_watches", value: "524288" }
+    - { key: "fs.inotify.max_user_instances", value: "8192" }
+
+- name: Проверить текущую версию k3s на узле
+  ansible.builtin.command:
+    cmd: k3s --version
+  register: k3s_current_version
+  failed_when: false
+  changed_when: false
+
+- name: Установить или обновить однонодовый кластер k3s
+  ansible.builtin.shell: |
+    set -euo pipefail
+    curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" \
+      INSTALL_K3S_EXEC="server --tls-san={{ k3s_node_ip }} --tls-san={{ inventory_hostname }}.{{ internal_domain }}" sh -
+  args:
+    executable: /bin/bash
+  when: k3s_current_version.rc != 0 or (k3s_version not in k3s_current_version.stdout)
+
+- name: Дождаться готовности ноды k3s
+  ansible.builtin.command:
+    cmd: k3s kubectl get nodes -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}'
+  register: k3s_ready
+  retries: 20
+  delay: 5
+  until: k3s_ready.stdout == "True"
+  changed_when: false
+
+- name: Создать локальный каталог для артефактов kubeconfig
+  delegate_to: localhost
+  become: false
+  ansible.builtin.file:
+    path: "{{ k3s_kubeconfig_local | dirname }}"
+    state: directory
+    mode: "0700"
+
+- name: Прочитать kubeconfig с узла k3s
+  ansible.builtin.slurp:
+    src: /etc/rancher/k3s/k3s.yaml
+  register: k3s_kubeconfig_raw
+  no_log: true
+
+- name: Сохранить kubeconfig локально с адресом узла
+  delegate_to: localhost
+  become: false
+  ansible.builtin.copy:
+    content: "{{ (k3s_kubeconfig_raw.content | b64decode) | replace('127.0.0.1', k3s_node_ip) }}"
+    dest: "{{ k3s_kubeconfig_local }}"
+    mode: "0600"
+  no_log: true
+
+- name: Восстановить мастер-ключ SealedSecrets из бэкапа (если задан)
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: "{{ sealed_secrets_master_key_yaml }}"
+  when: sealed_secrets_master_key_yaml is defined and (sealed_secrets_master_key_yaml | length > 0)
+  no_log: true
+
+- name: Установить контроллер SealedSecrets в kube-system
+  ansible.builtin.command:
+    cmd: "k3s kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/{{ sealed_secrets_version }}/controller.yaml"
+  register: sealed_secrets_apply
+  changed_when: "'created' in sealed_secrets_apply.stdout or 'configured' in sealed_secrets_apply.stdout"
+
+- name: Дождаться готовности контроллера SealedSecrets
+  ansible.builtin.command:
+    cmd: k3s kubectl -n kube-system rollout status deploy/sealed-secrets-controller --timeout=120s
+  changed_when: false
+
+- name: Создать namespace argocd
+  ansible.builtin.shell: |
+    set -euo pipefail
+    k3s kubectl create namespace argocd --dry-run=client -o yaml | k3s kubectl apply -f -
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Установить ArgoCD в namespace argocd
+  ansible.builtin.command:
+    cmd: "k3s kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml"
+  register: argocd_install
+  changed_when: "'created' in argocd_install.stdout or 'configured' in argocd_install.stdout"
+
+- name: Включить insecure-режим argocd-server для работы за TLS-прокси Traefik и Zoraxy
+  ansible.builtin.command:
+    cmd: >
+      k3s kubectl -n argocd patch configmap argocd-cmd-params-cm
+      --type merge -p '{"data":{"server.insecure":"true"}}'
+  register: argocd_patch
+  changed_when: "'patched' in argocd_patch.stdout and '(no change)' not in argocd_patch.stdout"
+
+- name: Перезапустить argocd-server для применения режима insecure
+  ansible.builtin.command:
+    cmd: k3s kubectl -n argocd rollout restart deploy/argocd-server
+  when: argocd_patch.changed
+
+- name: Дождаться готовности компонентов ArgoCD
+  ansible.builtin.command:
+    cmd: "k3s kubectl -n argocd rollout status {{ item }} --timeout=180s"
+  loop:
+    - deploy/argocd-server
+    - deploy/argocd-repo-server
+    - statefulset/argocd-application-controller
+  changed_when: false
+
+- name: Скопировать bootstrap-манифесты ArgoCD на узел
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../argocd/bootstrap/"
+    dest: /tmp/argocd-bootstrap/
+    mode: "0755"
+
+- name: Применить AppProjects ArgoCD
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f /tmp/argocd-bootstrap/projects/
+  when: argocd_apply_bootstrap | default(true) | bool
+  register: argocd_projects_apply
+  changed_when: "'created' in argocd_projects_apply.stdout or 'configured' in argocd_projects_apply.stdout"
+
+- name: Применить корневые Applications ArgoCD
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -k /tmp/argocd-bootstrap/prod/
+  when: argocd_apply_bootstrap | default(true) | bool
+  register: argocd_apps_apply
+  changed_when: "'created' in argocd_apps_apply.stdout or 'configured' in argocd_apps_apply.stdout"
+
+- name: Вывести начальный пароль администратора ArgoCD
+  ansible.builtin.command:
+    cmd: k3s kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}'
+  register: argocd_admin_b64
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Показать путь к kubeconfig и статус ArgoCD
+  ansible.builtin.debug:
+    msg:
+      - "Kubeconfig сохранен в: {{ k3s_kubeconfig_local }}"
+      - "ArgoCD admin пароль получен (выведите командой: KUBECONFIG={{ k3s_kubeconfig_local }} kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)"

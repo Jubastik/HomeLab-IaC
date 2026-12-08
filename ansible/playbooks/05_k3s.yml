@@ -1,0 +1,6 @@
+---
+- name: Этап 5 - Настройка однонодового кластера k3s, SealedSecrets и ArgoCD
+  hosts: k3s_nodes
+  become: true
+  roles:
+    - role: k3s_node

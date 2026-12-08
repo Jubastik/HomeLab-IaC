@@ -2,7 +2,7 @@ SHELL := /bin/zsh
 ANSIBLE_DIR := ansible
 TOFU_DIR := tofu
 
-.PHONY: help check-tools collections vps-bootstrap vps-lockdown proxmox tofu-init tofu-plan tofu-apply workloads deploy-all
+.PHONY: help check-tools collections vps-bootstrap vps-lockdown proxmox tofu-init tofu-plan tofu-apply workloads managed-data k3s deploy-all
 
 help:
 	@echo "Доступные цели:"
@@ -14,7 +14,9 @@ help:
 	@echo "  make tofu-init     - инициализировать OpenTofu"
 	@echo "  make tofu-plan     - показать план OpenTofu"
 	@echo "  make tofu-apply    - создать или обновить ВМ и сгенерировать ansible/inventory/tofu_hosts.yml"
-	@echo "  make workloads     - Этап 4: настроить Docker VM и основной Dockge"
+	@echo "  make workloads     - Этап 4: настроить Docker VM, Dockge и стек PostgreSQL/PgBouncer/Kafka"
+	@echo "  make managed-data  - Этап 4b: развернуть или обновить только стек PostgreSQL/PgBouncer/Kafka на docker-01"
+	@echo "  make k3s           - Этап 5: установить k3s, SealedSecrets и ArgoCD на k3s-01"
 
 check-tools:
 	@for cmd in tofu ansible-playbook ansible-galaxy sops age ssh; do \
@@ -50,4 +52,10 @@ tofu-apply:
 workloads:
 	cd $(ANSIBLE_DIR) && ansible-playbook playbooks/04_workloads.yml
 
-deploy-all: vps-lockdown proxmox tofu-apply workloads
+managed-data:
+	cd $(ANSIBLE_DIR) && ansible-playbook playbooks/04_workloads.yml --tags managed-data
+
+k3s:
+	cd $(ANSIBLE_DIR) && ansible-playbook playbooks/05_k3s.yml
+
+deploy-all: vps-lockdown proxmox tofu-apply workloads k3s

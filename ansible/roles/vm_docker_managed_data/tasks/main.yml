@@ -1,0 +1,90 @@
+---
+- name: Создать каталоги стека managed-data на Docker VM
+  ansible.builtin.file:
+    path: "{{ docker_stacks_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - managed-data
+    - managed-data/pgbouncer
+    - managed-data/scripts
+
+- name: Записать compose.yaml для PostgreSQL, PgBouncer и Kafka KRaft
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/managed-data/compose.yaml.j2"
+    dest: "{{ docker_stacks_dir }}/managed-data/compose.yaml"
+    mode: "0600"
+  no_log: true
+
+- name: Записать конфигурацию PgBouncer
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/managed-data/pgbouncer/pgbouncer.ini.j2"
+    dest: "{{ docker_stacks_dir }}/managed-data/pgbouncer/pgbouncer.ini"
+    mode: "0644"
+  notify: Перезагрузить конфигурацию PgBouncer
+
+- name: Записать userlist.txt для PgBouncer
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/managed-data/pgbouncer/userlist.txt.j2"
+    dest: "{{ docker_stacks_dir }}/managed-data/pgbouncer/userlist.txt"
+    mode: "0644"
+  no_log: true
+  notify: Перезагрузить конфигурацию PgBouncer
+
+- name: Записать скрипт инициализации логических БД и ролей PostgreSQL
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../stacks/workloads/managed-data/scripts/init-dbs.sh"
+    dest: "{{ docker_stacks_dir }}/managed-data/scripts/init-dbs.sh"
+    mode: "0755"
+
+- name: Запустить стек managed-data (PostgreSQL, PgBouncer, Kafka, Exporter, Backup)
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_stacks_dir }}/managed-data"
+    state: present
+    recreate: auto
+
+- name: Дождаться готовности PostgreSQL перед инициализацией БД
+  ansible.builtin.command:
+    cmd: docker exec managed-postgres pg_isready -U postgres
+  register: pg_ready_check
+  retries: 20
+  delay: 2
+  until: pg_ready_check.rc == 0
+  changed_when: false
+
+- name: Идемпотентно создать логические БД и роли PostgreSQL
+  ansible.builtin.command:
+    cmd: >
+      docker exec
+      -e POSTGRES_USER
+      -e AUTH_DB_PASSWORD
+      -e PROFILE_DB_PASSWORD
+      -e RESUME_DB_PASSWORD
+      -e JOB_DB_PASSWORD
+      managed-postgres /scripts/init-dbs.sh
+  environment:
+    POSTGRES_USER: postgres
+    AUTH_DB_PASSWORD: "{{ managed_db.auth_db_password }}"
+    PROFILE_DB_PASSWORD: "{{ managed_db.profile_db_password }}"
+    RESUME_DB_PASSWORD: "{{ managed_db.resume_db_password }}"
+    JOB_DB_PASSWORD: "{{ managed_db.job_db_password }}"
+  no_log: true
+  changed_when: false
+
+- name: Создать топики Kafka user-events и job-events
+  ansible.builtin.command:
+    cmd: >
+      docker exec managed-kafka /opt/kafka/bin/kafka-topics.sh
+      --bootstrap-server localhost:9092
+      --create --if-not-exists
+      --topic {{ item }}
+      --partitions 3
+      --replication-factor 1
+  loop:
+    - user-events
+    - job-events
+  register: kafka_topic_result
+  retries: 10
+  delay: 3
+  until: kafka_topic_result.rc == 0
+  changed_when: "'Created topic' in kafka_topic_result.stdout"

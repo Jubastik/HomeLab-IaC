@@ -53,6 +53,7 @@ pve_nodes:
 
 workloads:
   docker_vm_ip: "10.173.1.10"
+  k3s_vm_ip: "10.173.1.20"
 
 ports:
   vps_public_tcp:

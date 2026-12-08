@@ -100,27 +100,16 @@ variable "vms" {
       ansible_group    = "docker_hosts"
       tags             = ["docker"]
     }
-    k3s-cp-01 = {
-      enabled          = false
+    k3s-01 = {
+      enabled          = true
       vm_id            = 111
-      cores            = 2
-      memory_dedicated = 3072
-      memory_floating  = 1024
-      disk_size        = 20
+      cores            = 4
+      memory_dedicated = 6144
+      memory_floating  = 2048
+      disk_size        = 40
       ip_cidr          = "10.173.1.20/24"
       ansible_group    = "k3s_nodes"
-      tags             = ["k3s", "control-plane"]
-    }
-    k3s-worker-01 = {
-      enabled          = false
-      vm_id            = 112
-      cores            = 2
-      memory_dedicated = 4096
-      memory_floating  = 1024
-      disk_size        = 20
-      ip_cidr          = "10.173.1.21/24"
-      ansible_group    = "k3s_nodes"
-      tags             = ["k3s", "worker"]
+      tags             = ["k3s"]
     }
     sandbox-01 = {
       enabled          = true

@@ -1,6 +1,8 @@
 # Local artifacts & plaintext secrets
 laptop_awg0.conf
 *.decrypted.*
+*.kubeconfig
+ansible/artifacts/
 .env
 *.retry
 .DS_Store

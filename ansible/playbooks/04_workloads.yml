@@ -1,6 +1,9 @@
 ---
-- name: Этап 4 - Настройка основной Docker-ВМ и главного Dockge без автообновлений
+- name: Этап 4 - Настройка основной Docker-ВМ, Dockge и управляемого слоя БД/Kafka
   hosts: docker_hosts
   become: true
   roles:
-    - vm_docker_workload
+    - role: vm_docker_workload
+      tags: [dockge]
+    - role: vm_docker_managed_data
+      tags: [managed-data]

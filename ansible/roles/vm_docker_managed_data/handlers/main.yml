@@ -1,0 +1,4 @@
+---
+- name: Перезагрузить конфигурацию PgBouncer
+  ansible.builtin.command:
+    cmd: docker exec managed-pgbouncer kill -HUP 1
