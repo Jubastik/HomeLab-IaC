@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profile-service
+  labels:
+    app: profile-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: profile-service
+  template:
+    metadata:
+      labels:
+        app: profile-service
+    spec:
+      containers:
+        - name: profile-service
+          image: ghcr.io/jubastik/acs-profile-service:latest
+          ports:
+            - containerPort: 8082
+              name: http
+          envFrom:
+            - configMapRef:
+                name: unhappyjob-config
+          env:
+            - name: PORT
+              value: "8082"
+            - name: DB_NAME
+              value: "profile_db"
+            - name: DB_USER
+              value: "profile_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: unhappyjob-secrets
+                  key: PROFILE_DB_PASSWORD
+          readinessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: profile-service
+  labels:
+    app: profile-service
+spec:
+  selector:
+    app: profile-service
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082

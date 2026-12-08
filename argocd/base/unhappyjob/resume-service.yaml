@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resume-service
+  labels:
+    app: resume-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: resume-service
+  template:
+    metadata:
+      labels:
+        app: resume-service
+    spec:
+      containers:
+        - name: resume-service
+          image: ghcr.io/jubastik/acs-resume-service:latest
+          ports:
+            - containerPort: 8083
+              name: http
+          envFrom:
+            - configMapRef:
+                name: unhappyjob-config
+          env:
+            - name: PORT
+              value: "8083"
+            - name: DB_NAME
+              value: "resume_db"
+            - name: DB_USER
+              value: "resume_user"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: unhappyjob-secrets
+                  key: RESUME_DB_PASSWORD
+          readinessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 8083
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: resume-service
+  labels:
+    app: resume-service
+spec:
+  selector:
+    app: resume-service
+  ports:
+    - name: http
+      port: 8083
+      targetPort: 8083

@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: unhappyjob-prod
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: apps
+  source:
+    repoURL: https://github.com/Jubastik/HomeLab-IaC.git
+    targetRevision: main
+    path: argocd/tenants/job/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: unhappyjob
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

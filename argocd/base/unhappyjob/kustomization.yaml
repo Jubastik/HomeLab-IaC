@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: unhappyjob
+resources:
+  - configmaps
+  - secrets
+  - api-gateway.yaml
+  - auth-service.yaml
+  - profile-service.yaml
+  - resume-service.yaml
+  - job-service.yaml
+  - notification-service.yaml
+  - pdb.yaml
