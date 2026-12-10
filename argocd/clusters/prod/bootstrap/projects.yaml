@@ -46,7 +46,9 @@ spec:
       namespace: "!monitoring"
     - server: https://kubernetes.default.svc
       namespace: "*"
-  clusterResourceWhitelist: []
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
   namespaceResourceBlacklist:
     - group: ""
       kind: ResourceQuota

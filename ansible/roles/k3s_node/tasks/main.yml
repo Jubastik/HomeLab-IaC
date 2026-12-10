@@ -101,6 +101,15 @@
   changed_when: "'created' in sops_age_apply.stdout or 'configured' in sops_age_apply.stdout"
   no_log: true
 
+- name: Создать каталоги для bootstrap-манифестов ArgoCD
+  ansible.builtin.file:
+    path: "/tmp/argocd-bootstrap/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - bootstrap/argocd
+    - clusters/prod
+
 - name: Скопировать bootstrap-манифесты ArgoCD и root.yaml на узел
   ansible.builtin.copy:
     src: "{{ playbook_dir }}/../../argocd/{{ item }}"
