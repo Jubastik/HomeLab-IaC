@@ -1,5 +1,9 @@
 # `age-keygen -o ~/.config/sops/age/keys.txt`
 creation_rules:
+  - path_regex: ^argocd/(apps|infra)/.+/overlays/.+\.enc\.ya?ml$
+    encrypted_regex: ^(data|stringData)$
+    age: >-
+      age16e42ucfrzv4d6xmsuy3g5rn92s998r4ca6chchle9z4rx3kl4q2q4hae4m
   - path_regex: \.sops\.(ya?ml|env)$
     age: >-
       age16e42ucfrzv4d6xmsuy3g5rn92s998r4ca6chchle9z4rx3kl4q2q4hae4m

@@ -16,7 +16,7 @@ help:
 	@echo "  make tofu-apply    - создать или обновить ВМ и сгенерировать ansible/inventory/tofu_hosts.yml"
 	@echo "  make workloads     - Этап 4: настроить Docker VM, Dockge и стек PostgreSQL/PgBouncer/Kafka"
 	@echo "  make managed-data  - Этап 4b: развернуть или обновить только стек PostgreSQL/PgBouncer/Kafka на docker-01"
-	@echo "  make k3s           - Этап 5: установить k3s, SealedSecrets и ArgoCD на k3s-01"
+	@echo "  make k3s           - Этап 5: установить k3s (--disable traefik) и self-managed ArgoCD на k3s-01"
 
 check-tools:
 	@for cmd in tofu ansible-playbook ansible-galaxy sops age ssh; do \

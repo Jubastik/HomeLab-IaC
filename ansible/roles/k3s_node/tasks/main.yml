@@ -32,7 +32,7 @@
   ansible.builtin.shell: |
     set -euo pipefail
     curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" \
-      INSTALL_K3S_EXEC="server --tls-san={{ k3s_node_ip }} --tls-san={{ inventory_hostname }}.{{ internal_domain }}" sh -
+      INSTALL_K3S_EXEC="server --disable traefik --tls-san={{ k3s_node_ip }} --tls-san={{ inventory_hostname }}.{{ internal_domain }}" sh -
   args:
     executable: /bin/bash
   when: k3s_current_version.rc != 0 or (k3s_version not in k3s_current_version.stdout)
@@ -69,24 +69,6 @@
     mode: "0600"
   no_log: true
 
-- name: Восстановить мастер-ключ SealedSecrets из бэкапа (если задан)
-  ansible.builtin.command:
-    cmd: k3s kubectl apply -f -
-    stdin: "{{ sealed_secrets_master_key_yaml }}"
-  when: sealed_secrets_master_key_yaml is defined and (sealed_secrets_master_key_yaml | length > 0)
-  no_log: true
-
-- name: Установить контроллер SealedSecrets в kube-system
-  ansible.builtin.command:
-    cmd: "k3s kubectl apply -f https://github.com/bitnami/sealed-secrets/releases/download/{{ sealed_secrets_version }}/controller.yaml"
-  register: sealed_secrets_apply
-  changed_when: "'created' in sealed_secrets_apply.stdout or 'configured' in sealed_secrets_apply.stdout"
-
-- name: Дождаться готовности контроллера SealedSecrets
-  ansible.builtin.command:
-    cmd: k3s kubectl -n kube-system rollout status deploy/sealed-secrets-controller --timeout=120s
-  changed_when: false
-
 - name: Создать namespace argocd
   ansible.builtin.shell: |
     set -euo pipefail
@@ -95,29 +77,44 @@
     executable: /bin/bash
   changed_when: false
 
-- name: Установить ArgoCD в namespace argocd
-  ansible.builtin.shell: |
-    set -euo pipefail
-    curl -sfL "https://raw.githubusercontent.com/argoproj/argo-cd/{{ argocd_version }}/manifests/install.yaml" \
-      | sed 's|public.ecr.aws/docker/library/|docker.io/library/|g' \
-      | k3s kubectl apply -n argocd --server-side --force-conflicts -f -
-  args:
-    executable: /bin/bash
+- name: Прочитать локальный приватный age-ключ SOPS
+  delegate_to: localhost
+  become: false
+  ansible.builtin.slurp:
+    src: "{{ sops_age_key_file }}"
+  register: sops_age_key_raw
+  no_log: true
+
+- name: Создать или обновить секрет sops-age в namespace argocd
+  ansible.builtin.command:
+    cmd: k3s kubectl apply -f -
+    stdin: |
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: sops-age
+        namespace: argocd
+      type: Opaque
+      data:
+        keys.txt: {{ sops_age_key_raw.content }}
+  register: sops_age_apply
+  changed_when: "'created' in sops_age_apply.stdout or 'configured' in sops_age_apply.stdout"
+  no_log: true
+
+- name: Скопировать bootstrap-манифесты ArgoCD и root.yaml на узел
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../argocd/{{ item }}"
+    dest: "/tmp/argocd-bootstrap/{{ item }}"
+    mode: "0755"
+  loop:
+    - bootstrap/argocd/
+    - clusters/prod/root.yaml
+
+- name: Установить или обновить ArgoCD через bootstrap kustomize overlay
+  ansible.builtin.command:
+    cmd: k3s kubectl apply --server-side --force-conflicts -k /tmp/argocd-bootstrap/bootstrap/argocd/overlays/prod
   register: argocd_install
   changed_when: "'created' in argocd_install.stdout or 'configured' in argocd_install.stdout"
-
-- name: Включить insecure-режим argocd-server для работы за TLS-прокси Traefik и Zoraxy
-  ansible.builtin.command:
-    cmd: >
-      k3s kubectl -n argocd patch configmap argocd-cmd-params-cm
-      --type merge -p '{"data":{"server.insecure":"true"}}'
-  register: argocd_patch
-  changed_when: "'patched' in argocd_patch.stdout and '(no change)' not in argocd_patch.stdout"
-
-- name: Перезапустить argocd-server для применения режима insecure
-  ansible.builtin.command:
-    cmd: k3s kubectl -n argocd rollout restart deploy/argocd-server
-  when: argocd_patch.changed
 
 - name: Дождаться готовности компонентов ArgoCD
   ansible.builtin.command:
@@ -126,28 +123,16 @@
     - deploy/argocd-redis
     - deploy/argocd-server
     - deploy/argocd-repo-server
+    - deploy/argocd-applicationset-controller
     - statefulset/argocd-application-controller
   changed_when: false
 
-- name: Скопировать bootstrap-манифесты ArgoCD на узел
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../../argocd/bootstrap/"
-    dest: /tmp/argocd-bootstrap/
-    mode: "0755"
-
-- name: Применить AppProjects ArgoCD
+- name: Применить корневой Application root.yaml для self-management и ApplicationSet
   ansible.builtin.command:
-    cmd: k3s kubectl apply -f /tmp/argocd-bootstrap/projects/
+    cmd: k3s kubectl apply -f /tmp/argocd-bootstrap/clusters/prod/root.yaml
   when: argocd_apply_bootstrap | default(true) | bool
-  register: argocd_projects_apply
-  changed_when: "'created' in argocd_projects_apply.stdout or 'configured' in argocd_projects_apply.stdout"
-
-- name: Применить корневые Applications ArgoCD
-  ansible.builtin.command:
-    cmd: k3s kubectl apply -k /tmp/argocd-bootstrap/prod/
-  when: argocd_apply_bootstrap | default(true) | bool
-  register: argocd_apps_apply
-  changed_when: "'created' in argocd_apps_apply.stdout or 'configured' in argocd_apps_apply.stdout"
+  register: argocd_root_apply
+  changed_when: "'created' in argocd_root_apply.stdout or 'configured' in argocd_root_apply.stdout"
 
 - name: Вывести начальный пароль администратора ArgoCD
   ansible.builtin.command:
@@ -157,7 +142,7 @@
   failed_when: false
   no_log: true
 
-- name: Показать путь к kubeconfig и статус ArgoCD
+- name: Показать путь к kubeconfig и команду вывода пароля ArgoCD
   ansible.builtin.debug:
     msg:
       - "Kubeconfig сохранен в: {{ k3s_kubeconfig_local }}"

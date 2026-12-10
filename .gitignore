@@ -20,3 +20,7 @@ tofu/crash.log
 # Generated keys
 *.agekey
 age-key.txt
+
+# ArgoCD / Kustomize Helm render artifacts
+**/charts/
+*.dec.yaml
