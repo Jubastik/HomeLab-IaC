@@ -10,11 +10,38 @@ configMaps:
       PROFILE_SERVICE_URL: "http://profile-service:8082"
       RESUME_SERVICE_URL: "http://resume-service:8083"
       JOB_SERVICE_URL: "http://job-service:8084"
-
 controllers:
   api-gateway:
     replicas: 2
-
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
+  auth-service:
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
+  profile-service:
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
+  resume-service:
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
+  job-service:
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
+  notification-service:
+    containers:
+      main:
+        image:
+          tag: sha-1b82fb7
 ingress:
   main:
     enabled: true
