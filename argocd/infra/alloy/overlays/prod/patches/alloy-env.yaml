@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: alloy
+spec:
+  template:
+    spec:
+      containers:
+        - name: alloy
+          env:
+            - name: MONITORING_HOST
+              value: "10.173.1.10"

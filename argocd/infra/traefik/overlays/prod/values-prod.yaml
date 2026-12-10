@@ -1,0 +1,18 @@
+ports:
+  web:
+    forwardedHeaders:
+      trustedIPs:
+        - 10.10.8.0/24
+        - 10.173.0.0/16
+  websecure:
+    forwardedHeaders:
+      trustedIPs:
+        - 10.10.8.0/24
+        - 10.173.0.0/16
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

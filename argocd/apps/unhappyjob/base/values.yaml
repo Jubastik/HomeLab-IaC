@@ -1,0 +1,290 @@
+controllers:
+  api-gateway:
+    strategy: RollingUpdate
+    annotations:
+      reloader.stakater.com/auto: "true"
+    podDisruptionBudget:
+      minAvailable: 1
+      forceRename: api-gateway-pdb
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-api-gateway
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8080
+        envFrom:
+          - configMapRef:
+              identifier: config
+        env:
+          PORT: "8080"
+          JWT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: JWT_SECRET
+        probes:
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /health
+            port: 8080
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: HTTP
+            path: /health
+            port: 8080
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+  auth-service:
+    annotations:
+      reloader.stakater.com/auto: "true"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-auth-service
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8081
+        envFrom:
+          - configMapRef:
+              identifier: config
+        env:
+          PORT: "8081"
+          DB_NAME: auth_db
+          DB_USER: auth_user
+          DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: AUTH_DB_PASSWORD
+          JWT_SECRET:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: JWT_SECRET
+        probes:
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8081
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8081
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+  profile-service:
+    annotations:
+      reloader.stakater.com/auto: "true"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-profile-service
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8082
+        envFrom:
+          - configMapRef:
+              identifier: config
+        env:
+          PORT: "8082"
+          DB_NAME: profile_db
+          DB_USER: profile_user
+          DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: PROFILE_DB_PASSWORD
+        probes:
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8082
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8082
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+  resume-service:
+    annotations:
+      reloader.stakater.com/auto: "true"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-resume-service
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8083
+        envFrom:
+          - configMapRef:
+              identifier: config
+        env:
+          PORT: "8083"
+          DB_NAME: resume_db
+          DB_USER: resume_user
+          DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: RESUME_DB_PASSWORD
+        probes:
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8083
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8083
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+  job-service:
+    annotations:
+      reloader.stakater.com/auto: "true"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-job-service
+          tag: latest
+        ports:
+          - name: http
+            containerPort: 8084
+        envFrom:
+          - configMapRef:
+              identifier: config
+        env:
+          PORT: "8084"
+          DB_NAME: job_db
+          DB_USER: job_user
+          DB_PASSWORD:
+            valueFrom:
+              secretKeyRef:
+                name: unhappyjob-secrets
+                key: JOB_DB_PASSWORD
+        probes:
+          readiness:
+            enabled: true
+            type: TCP
+            port: 8084
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8084
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
+        resources:
+          requests:
+            cpu: 50m
+            memory: 64Mi
+          limits:
+            cpu: 250m
+            memory: 128Mi
+
+  notification-service:
+    annotations:
+      reloader.stakater.com/auto: "true"
+    containers:
+      main:
+        image:
+          repository: ghcr.io/jubastik/acs-notification-service
+          tag: latest
+        envFrom:
+          - configMapRef:
+              identifier: config
+        resources:
+          requests:
+            cpu: 30m
+            memory: 32Mi
+          limits:
+            cpu: 150m
+            memory: 128Mi
+
+service:
+  api-gateway:
+    controller: api-gateway
+    forceRename: api-gateway
+    ports:
+      http:
+        port: 8080
+  auth-service:
+    controller: auth-service
+    forceRename: auth-service
+    ports:
+      http:
+        port: 8081
+  profile-service:
+    controller: profile-service
+    forceRename: profile-service
+    ports:
+      http:
+        port: 8082
+  resume-service:
+    controller: resume-service
+    forceRename: resume-service
+    ports:
+      http:
+        port: 8083
+  job-service:
+    controller: job-service
+    forceRename: job-service
+    ports:
+      http:
+        port: 8084
