@@ -80,7 +80,8 @@ controllers:
         probes:
           readiness:
             enabled: true
-            type: TCP
+            type: HTTP
+            path: /health
             port: 8081
             spec:
               initialDelaySeconds: 5
@@ -126,7 +127,8 @@ controllers:
         probes:
           readiness:
             enabled: true
-            type: TCP
+            type: HTTP
+            path: /health
             port: 8082
             spec:
               initialDelaySeconds: 5
@@ -172,7 +174,8 @@ controllers:
         probes:
           readiness:
             enabled: true
-            type: TCP
+            type: HTTP
+            path: /health
             port: 8083
             spec:
               initialDelaySeconds: 5
@@ -218,7 +221,8 @@ controllers:
         probes:
           readiness:
             enabled: true
-            type: TCP
+            type: HTTP
+            path: /health
             port: 8084
             spec:
               initialDelaySeconds: 5
@@ -246,9 +250,30 @@ controllers:
         image:
           repository: ghcr.io/jubastik/acs-notification-service
           tag: latest
+        ports:
+          - name: http
+            containerPort: 8085
         envFrom:
           - configMapRef:
               identifier: config
+        env:
+          HEALTH_PORT: "8085"
+        probes:
+          readiness:
+            enabled: true
+            type: HTTP
+            path: /health
+            port: 8085
+            spec:
+              initialDelaySeconds: 5
+              periodSeconds: 10
+          liveness:
+            enabled: true
+            type: TCP
+            port: 8085
+            spec:
+              initialDelaySeconds: 15
+              periodSeconds: 20
         resources:
           requests:
             cpu: 30m
@@ -288,3 +313,9 @@ service:
     ports:
       http:
         port: 8084
+  notification-service:
+    controller: notification-service
+    forceRename: notification-service
+    ports:
+      http:
+        port: 8085

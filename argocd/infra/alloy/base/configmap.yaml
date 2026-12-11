@@ -54,6 +54,56 @@ data:
       }
     }
 
+    prometheus.exporter.blackbox "unhappyjob" {
+      config = <<-EOT
+        modules:
+          http_2xx:
+            prober: http
+            timeout: 5s
+            http:
+              method: GET
+              valid_status_codes: [200]
+      EOT
+
+      target {
+        name    = "api-gateway"
+        address = "http://api-gateway.unhappyjob.svc.cluster.local:8080/health"
+        module  = "http_2xx"
+      }
+      target {
+        name    = "auth-service"
+        address = "http://auth-service.unhappyjob.svc.cluster.local:8081/health"
+        module  = "http_2xx"
+      }
+      target {
+        name    = "profile-service"
+        address = "http://profile-service.unhappyjob.svc.cluster.local:8082/health"
+        module  = "http_2xx"
+      }
+      target {
+        name    = "resume-service"
+        address = "http://resume-service.unhappyjob.svc.cluster.local:8083/health"
+        module  = "http_2xx"
+      }
+      target {
+        name    = "job-service"
+        address = "http://job-service.unhappyjob.svc.cluster.local:8084/health"
+        module  = "http_2xx"
+      }
+      target {
+        name    = "notification-service"
+        address = "http://notification-service.unhappyjob.svc.cluster.local:8085/health"
+        module  = "http_2xx"
+      }
+    }
+
+    prometheus.scrape "blackbox" {
+      targets         = prometheus.exporter.blackbox.unhappyjob.targets
+      job_name        = "unhappyjob-healthcheck"
+      forward_to      = [prometheus.remote_write.default.receiver]
+      scrape_interval = "15s"
+    }
+
     discovery.kubernetes "pods" {
       role = "pod"
     }
