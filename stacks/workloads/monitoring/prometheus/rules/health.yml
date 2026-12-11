@@ -1,0 +1,20 @@
+groups:
+  - name: service-health
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="unhappyjob-healthcheck"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Сервис {{ $labels.instance }} недоступен"
+          description: "Healthcheck {{ $labels.instance }} возвращает ошибку или не отвечает более 1 минуты."
+
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL недоступен"
+          description: "postgres-exporter на docker-01 сообщает pg_up == 0 более 1 минуты."

@@ -1,0 +1,64 @@
+---
+- name: Создать каталоги стека monitoring на Docker VM
+  ansible.builtin.file:
+    path: "{{ docker_stacks_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - monitoring
+    - monitoring/prometheus
+    - monitoring/prometheus/rules
+    - monitoring/alertmanager
+    - monitoring/loki
+    - monitoring/grafana
+    - monitoring/grafana/provisioning
+    - monitoring/grafana/provisioning/datasources
+
+- name: Записать compose.yaml для стека мониторинга
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/compose.yaml.j2"
+    dest: "{{ docker_stacks_dir }}/monitoring/compose.yaml"
+    mode: "0644"
+  no_log: true
+
+- name: Записать конфигурацию Prometheus
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/prometheus/prometheus.yml.j2"
+    dest: "{{ docker_stacks_dir }}/monitoring/prometheus/prometheus.yml"
+    mode: "0644"
+  notify: Перезагрузить Prometheus
+
+- name: Записать правила алертинга Prometheus
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/prometheus/rules/health.yml"
+    dest: "{{ docker_stacks_dir }}/monitoring/prometheus/rules/health.yml"
+    mode: "0644"
+  notify: Перезагрузить Prometheus
+
+- name: Записать конфигурацию Alertmanager
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/alertmanager/alertmanager.yml.j2"
+    dest: "{{ docker_stacks_dir }}/monitoring/alertmanager/alertmanager.yml"
+    mode: "0644"
+  no_log: true
+  notify: Перезапустить Alertmanager
+
+- name: Записать конфигурацию Loki
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/loki/loki-config.yml"
+    dest: "{{ docker_stacks_dir }}/monitoring/loki/loki-config.yml"
+    mode: "0644"
+  notify: Перезапустить Loki
+
+- name: Записать источники данных Grafana
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../stacks/workloads/monitoring/grafana/provisioning/datasources/datasources.yml"
+    dest: "{{ docker_stacks_dir }}/monitoring/grafana/provisioning/datasources/datasources.yml"
+    mode: "0644"
+  notify: Перезапустить Grafana
+
+- name: Запустить стек monitoring (Prometheus, Alertmanager, Loki, Grafana, node-exporter)
+  community.docker.docker_compose_v2:
+    project_src: "{{ docker_stacks_dir }}/monitoring"
+    state: present
+    recreate: auto

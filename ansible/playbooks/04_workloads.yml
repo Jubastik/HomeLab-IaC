@@ -7,3 +7,5 @@
       tags: [dockge]
     - role: vm_docker_managed_data
       tags: [managed-data]
+    - role: vm_docker_monitoring
+      tags: [monitoring]

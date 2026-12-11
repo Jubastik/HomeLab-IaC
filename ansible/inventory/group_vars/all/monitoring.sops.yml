@@ -1,0 +1,21 @@
+monitoring:
+    grafana_admin_user: ENC[AES256_GCM,data:W0ayXOY=,iv:TWAwH3nEmAaqVNKBGFu2ACWaminwNztQiUiDknshXQ8=,tag:1H57/XmtNzNtUXlnQoJAcA==,type:str]
+    grafana_admin_password: ENC[AES256_GCM,data:hB2jNHx3GPWHONlnwkw=,iv:c58Ci/5OEq5B3Zg93QgGcQFWA3DBunDi0orkAHfHh6g=,tag:Gxb/CNzJmIsdt/db7lcAnw==,type:str]
+    telegram_api_url: ENC[AES256_GCM,data:WOLISYHENinWXmElAboPD8a76osisHKI2Q4DJJbSEbUqnvG+XjxORH/A3ZHZ,iv:wel8OFBIxYXXqSJIEmok/f9Uq5hNdp+KwjeSHMXHUQ8=,tag:E39qJvQFYkVLjkoRrX86Vw==,type:str]
+    telegram_bot_token: ENC[AES256_GCM,data:MAYdWaWmTLxl3n5MhSPY6SBrcmotu9Psvv+63JSoa2kVqOgo24ktaUU54rU7dQ==,iv:HXgg9LJALB+OmgmkZ9kp9maVQF0MnErADjxHaYBqHtk=,tag:Jh2+tk0iSBf//dsLqhrPfQ==,type:str]
+    telegram_chat_id: ENC[AES256_GCM,data:Ru0an5C+xO3g,iv:AL6wLfTelEDr9gqBtw0+gQoJ98EuXOkibi4XhE6nF0k=,tag:DkRe8u9Xby93RV9piIFU4A==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBOTlZlTmRDcDl4TU02bGRE
+            V0M0a2dZQVRRUUFvbEt1SWplcWR6eUZxUng4CkplUzlmR2tuNnZ4NnBVOWpkMjls
+            RXZtTytkbnlPRG5vazRZWlZDSmx3dlkKLS0tIGxOYVlNVUV2QnZnTzhHclFmTnJq
+            Wk9VUGZNdHpyeFRWMjJFSnM4Y05EdEEKitxtM/g30cQw/nP5qa2KfcDaiyC5Kff+
+            8/v1IvYWIk7sZ939tPjg+C9SJghvtvVLeN0MLR+bQjT0dFjCwnMV+g==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age16e42ucfrzv4d6xmsuy3g5rn92s998r4ca6chchle9z4rx3kl4q2q4hae4m
+    lastmodified: "2026-12-11T16:08:35Z"
+    mac: ENC[AES256_GCM,data:EKMgLZRmtmfpxDl59bISF1qiKr6n5cHw8HhTa20n9FB9iPuZpuj8LcZpLgzOt3Xb/JDbfE1/Rxk58FZz0xXud8a4Y9gtRnQCz8CUkRc3RlOrWEubDcwtlR931mXDmk68jh1BqVG4SBYkZS1+AS7nXiZKbIEiw3Rx9oKS8Uxg35A=,iv:ojH50Q15Me4ViwhsVTt+r6eRk52Me2H13tp5RFzsrVU=,tag:JBsmOuc+JAc+vKzaRGTHbA==,type:str]
+    unencrypted_suffix: _unencrypted
+    version: 3.13.3

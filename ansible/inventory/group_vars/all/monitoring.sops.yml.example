@@ -1,0 +1,7 @@
+---
+monitoring:
+  grafana_admin_user: "admin"
+  grafana_admin_password: "TODO"
+  telegram_api_url: "https://TODO.TODO"
+  telegram_bot_token: "TODO"
+  telegram_chat_id: "TODO"

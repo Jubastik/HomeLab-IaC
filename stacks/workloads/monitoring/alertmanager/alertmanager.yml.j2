@@ -1,0 +1,21 @@
+route:
+  receiver: "telegram"
+  group_by: ["alertname", "instance"]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: "telegram"
+    telegram_configs:
+      - send_resolved: true
+        api_url: "{{ monitoring.telegram_api_url }}"
+        bot_token: "{{ monitoring.telegram_bot_token }}"
+        chat_id: {{ monitoring.telegram_chat_id | int }}
+        parse_mode: "HTML"
+        message: |-
+          {% raw %}{{ if eq .Status "firing" }}<b>[ALERT]</b>{{ else }}<b>[RESOLVED]</b>{{ end }} {{ .CommonLabels.alertname }}
+          {{ range .Alerts }}
+          <b>{{ .Annotations.summary }}</b>
+          {{ .Annotations.description }}
+          {{ end }}{% endraw %}
