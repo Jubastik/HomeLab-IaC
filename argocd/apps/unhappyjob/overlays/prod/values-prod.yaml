@@ -16,32 +16,32 @@ controllers:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
   auth-service:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
   profile-service:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
   resume-service:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
   job-service:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
   notification-service:
     containers:
       main:
         image:
-          tag: sha-1b82fb7
+          tag: sha-7463fc1
 ingress:
   main:
     enabled: true
