@@ -2,13 +2,13 @@ groups:
   - name: service-health
     rules:
       - alert: ServiceDown
-        expr: probe_success{job="unhappyjob-healthcheck"} == 0
+        expr: label_replace(probe_success{job=~"integrations/blackbox/.*"}, "service", "$1", "job", "integrations/blackbox/(.*)") == 0
         for: 1m
         labels:
           severity: critical
         annotations:
-          summary: "Сервис {{ $labels.instance }} недоступен"
-          description: "Healthcheck {{ $labels.instance }} возвращает ошибку или не отвечает более 1 минуты."
+          summary: "Сервис {{ $labels.service }} недоступен"
+          description: "Healthcheck {{ $labels.service }} возвращает ошибку или не отвечает более 1 минуты."
 
       - alert: PostgresDown
         expr: pg_up == 0
