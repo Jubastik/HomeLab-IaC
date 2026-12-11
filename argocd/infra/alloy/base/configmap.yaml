@@ -3,6 +3,14 @@ kind: ConfigMap
 metadata:
   name: alloy-config
 data:
+  blackbox.yml: |
+    modules:
+      http_2xx:
+        prober: http
+        timeout: 5s
+        http:
+          method: GET
+          valid_status_codes: [200]
   config.alloy: |
     logging {
       level  = "info"
@@ -55,15 +63,7 @@ data:
     }
 
     prometheus.exporter.blackbox "unhappyjob" {
-      config = <<-EOT
-        modules:
-          http_2xx:
-            prober: http
-            timeout: 5s
-            http:
-              method: GET
-              valid_status_codes: [200]
-      EOT
+      config_file = "/etc/alloy/blackbox.yml"
 
       target {
         name    = "api-gateway"
