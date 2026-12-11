@@ -93,8 +93,8 @@ variable "vms" {
       enabled          = true
       vm_id            = 101
       cores            = 4
-      memory_dedicated = 6144
-      memory_floating  = 2048
+      memory_dedicated = 5120
+      memory_floating  = 5120
       disk_size        = 40
       ip_cidr          = "10.173.1.10/24"
       ansible_group    = "docker_hosts"
@@ -104,8 +104,8 @@ variable "vms" {
       enabled          = true
       vm_id            = 111
       cores            = 4
-      memory_dedicated = 6144
-      memory_floating  = 2048
+      memory_dedicated = 4608
+      memory_floating  = 4608
       disk_size        = 40
       ip_cidr          = "10.173.1.20/24"
       ansible_group    = "k3s_nodes"

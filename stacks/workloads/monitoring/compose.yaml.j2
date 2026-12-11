@@ -3,6 +3,9 @@ services:
     image: prom/prometheus:v3.17.0
     container_name: mon-prometheus
     restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      GOMEMLIMIT: "512MiB"
     ports:
       - "{{ workloads.docker_vm_ip }}:9090:9090"
       - "127.0.0.1:9090:9090"
@@ -10,6 +13,7 @@ services:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=15d"
+      - "--storage.tsdb.retention.size=4GB"
       - "--web.enable-remote-write-receiver"
       - "--web.enable-lifecycle"
     volumes:
@@ -21,6 +25,7 @@ services:
     image: prom/alertmanager:v0.35.1
     container_name: mon-alertmanager
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "{{ workloads.docker_vm_ip }}:9093:9093"
       - "127.0.0.1:9093:9093"
@@ -35,6 +40,9 @@ services:
     image: grafana/loki:3.7.11
     container_name: mon-loki
     restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      GOMEMLIMIT: "384MiB"
     ports:
       - "{{ workloads.docker_vm_ip }}:3100:3100"
       - "127.0.0.1:3100:3100"
@@ -48,6 +56,7 @@ services:
     image: prom/node-exporter:v1.13.1
     container_name: mon-node-exporter
     restart: unless-stopped
+    mem_limit: 64m
     network_mode: host
     pid: host
     userns_mode: "host"
@@ -66,6 +75,7 @@ services:
     image: grafana/grafana:13.4.0
     container_name: mon-grafana
     restart: unless-stopped
+    mem_limit: 384m
     ports:
       - "{{ workloads.docker_vm_ip }}:3000:3000"
       - "127.0.0.1:3000:3000"

@@ -3,6 +3,7 @@ services:
     image: postgres:15-alpine
     container_name: managed-postgres
     restart: unless-stopped
+    mem_limit: 512m
     ports:
       - "{{ workloads.docker_vm_ip }}:5432:5432"
     environment:
@@ -22,6 +23,7 @@ services:
     image: edoburu/pgbouncer:v1.26.1-p0
     container_name: managed-pgbouncer
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "{{ workloads.docker_vm_ip }}:6432:5432"
     volumes:
@@ -39,6 +41,7 @@ services:
     image: prometheuscommunity/postgres-exporter:v0.21.1
     container_name: managed-postgres-exporter
     restart: unless-stopped
+    mem_limit: 64m
     ports:
       - "127.0.0.1:9187:9187"
       - "{{ workloads.docker_vm_ip }}:9187:9187"
@@ -54,6 +57,7 @@ services:
     image: prodrigestivill/postgres-backup-local:15-alpine
     container_name: managed-pg-backup
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_DB: "auth_db,profile_db,resume_db,job_db"
@@ -74,9 +78,11 @@ services:
     image: apache/kafka:4.4.0
     container_name: managed-kafka
     restart: unless-stopped
+    mem_limit: 1024m
     ports:
       - "{{ workloads.docker_vm_ip }}:9092:9092"
     environment:
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
       KAFKA_NODE_ID: "1"
       KAFKA_PROCESS_ROLES: "broker,controller"
       KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093"
