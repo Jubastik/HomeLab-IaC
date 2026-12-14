@@ -13,7 +13,7 @@ data:
           valid_status_codes: [200]
   config.alloy: |
     logging {
-      level  = "info"
+      level  = "warn"
       format = "logfmt"
     }
 
@@ -53,7 +53,28 @@ data:
         insecure_skip_verify = true
       }
       forward_to      = [prometheus.remote_write.default.receiver]
-      scrape_interval = "30s"
+      scrape_interval = "15s"
+    }
+
+    discovery.relabel "traefik_metrics" {
+      targets = discovery.kubernetes.pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        regex         = "traefik"
+        action        = "keep"
+      }
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_port_name"]
+        regex         = "metrics"
+        action        = "keep"
+      }
+    }
+
+    prometheus.scrape "traefik" {
+      targets         = discovery.relabel.traefik_metrics.output
+      job_name        = "traefik"
+      forward_to      = [prometheus.remote_write.default.receiver]
+      scrape_interval = "15s"
     }
 
     prometheus.remote_write "default" {
@@ -110,6 +131,11 @@ data:
 
     discovery.relabel "pod_logs" {
       targets = discovery.kubernetes.pods.targets
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        regex         = "alloy"
+        action        = "drop"
+      }
       rule {
         source_labels = ["__meta_kubernetes_namespace"]
         target_label  = "namespace"

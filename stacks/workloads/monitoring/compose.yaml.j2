@@ -75,11 +75,12 @@ services:
     image: grafana/grafana:13.4.0
     container_name: mon-grafana
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 1024m
     ports:
       - "{{ workloads.docker_vm_ip }}:3000:3000"
       - "127.0.0.1:3000:3000"
     environment:
+      GOMEMLIMIT: "512MiB"
       GF_SECURITY_ADMIN_USER: "{{ monitoring.grafana_admin_user | default('admin') }}"
       GF_SECURITY_ADMIN_PASSWORD: "{{ monitoring.grafana_admin_password }}"
       GF_SERVER_DOMAIN: "docker-01.{{ internal_domain }}"
