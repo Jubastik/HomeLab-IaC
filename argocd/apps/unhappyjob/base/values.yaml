@@ -43,10 +43,10 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 50m
-            memory: 64Mi
+            cpu: 40m
+            memory: 32Mi
           limits:
-            cpu: 250m
+            cpu: 300m
             memory: 128Mi
 
   auth-service:
@@ -95,10 +95,10 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 50m
-            memory: 64Mi
+            cpu: 100m
+            memory: 32Mi
           limits:
-            cpu: 250m
+            cpu: 450m
             memory: 128Mi
 
   profile-service:
@@ -142,8 +142,8 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 50m
-            memory: 64Mi
+            cpu: 30m
+            memory: 32Mi
           limits:
             cpu: 250m
             memory: 128Mi
@@ -189,8 +189,8 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 50m
-            memory: 64Mi
+            cpu: 30m
+            memory: 32Mi
           limits:
             cpu: 250m
             memory: 128Mi
@@ -236,10 +236,10 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 50m
-            memory: 64Mi
+            cpu: 60m
+            memory: 32Mi
           limits:
-            cpu: 250m
+            cpu: 400m
             memory: 128Mi
 
   notification-service:
@@ -276,11 +276,11 @@ controllers:
               periodSeconds: 20
         resources:
           requests:
-            cpu: 30m
-            memory: 32Mi
+            cpu: 20m
+            memory: 24Mi
           limits:
             cpu: 150m
-            memory: 128Mi
+            memory: 96Mi
 
 service:
   api-gateway:

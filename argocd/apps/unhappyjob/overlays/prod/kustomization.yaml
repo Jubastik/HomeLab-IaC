@@ -3,6 +3,9 @@ kind: Kustomization
 
 namespace: unhappyjob
 
+resources:
+  - hpa.yaml
+
 helmCharts:
   - name: app-template
     repo: oci://ghcr.io/bjw-s-labs/helm

@@ -18,6 +18,7 @@ controllers:
         image:
           tag: sha-2d220b1
   auth-service:
+    replicas: 2
     containers:
       main:
         image:
